@@ -1,8 +1,13 @@
 import copy
 import json
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+# Next to BeeSwarmMacro.exe when packaged, else the project folder.
+if getattr(sys, "frozen", False):
+    ROOT = Path(sys.executable).resolve().parent
+else:
+    ROOT = Path(__file__).resolve().parent.parent
 CONFIG_FILE = ROOT / "config.json"
 PATHS_DIR = ROOT / "paths"
 TOKENS_DIR = ROOT / "templates" / "tokens"

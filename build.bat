@@ -1,0 +1,6 @@
+@echo off
+cd /d "%~dp0"
+.venv\Scripts\python -m pip install -r requirements.txt pyinstaller
+.venv\Scripts\pyinstaller --noconfirm --windowed --name BeeSwarmMacro --collect-all rapidocr_onnxruntime --collect-binaries onnxruntime main.py
+powershell -Command "Compress-Archive -Force dist\BeeSwarmMacro\* BeeSwarmMacro.zip"
+echo Built BeeSwarmMacro.zip

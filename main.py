@@ -37,17 +37,19 @@ class App:
         s = ttk.LabelFrame(f, text="First-time setup", padding=6)
         s.grid(row=0, column=0, columnspan=2, sticky="we", pady=(0, 6))
         ttk.Button(s, text="1. Calibrate screen", command=self.calibrate).grid(row=0, column=0, padx=2)
-        ttk.Button(s, text="2. Record route to field", command=self.record_field).grid(row=0, column=1, padx=2)
-        ttk.Button(s, text="3. Add token picture", command=self.add_token).grid(row=0, column=2, padx=2)
-        ttk.Button(s, text="Record route to quest bear", command=self.record_bear).grid(
-            row=1, column=0, columnspan=3, pady=(4, 0))
+        ttk.Button(s, text="2. Add token picture", command=self.add_token).grid(row=0, column=1, padx=2)
+        ttk.Label(s, text="Routes to all fields are built in (from Natro Macro). Optional:").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Button(s, text="Record my own field route", command=self.record_field).grid(row=2, column=0, padx=2)
+        ttk.Button(s, text="Record my own quest route", command=self.record_bear).grid(row=2, column=1, padx=2)
 
         self.field = self._combo(f, 1, "Field", self._fields(), self.cfg["field"])
         self.pattern = self._combo(f, 2, "Pattern", patterns.NAMES, self.cfg["pattern"])
         self.size = self._spin(f, 3, "Pattern size", self.cfg["pattern_size"], 0.3, 3.0, 0.1)
         self.minutes = self._spin(f, 4, "Gather minutes", self.cfg["gather_minutes"], 1, 120, 1)
         self.convert = self._spin(f, 5, "Make honey at %", self.cfg["convert_at_percent"], 10, 100, 5)
-        self.slot = self._spin(f, 6, "Hive slot (0 = any)", self.cfg["hive_slot"], 0, 6, 1)
+        self.slot = self._spin(f, 6, "Your hive slot (1-6)", self.cfg["hive_slot"], 1, 6, 1)
+        self.speed = self._spin(f, 7, "Move speed (from your stats)", self.cfg["move_speed"], 10, 60, 0.5)
 
         self.tok_on = tk.BooleanVar(value=self.cfg["tokens"]["enabled"])
         self.tok_vars = {}
@@ -55,7 +57,7 @@ class App:
         self._build_tokens()
 
         q = ttk.LabelFrame(f, text="AFK quests", padding=6)
-        q.grid(row=8, column=0, columnspan=2, sticky="we")
+        q.grid(row=9, column=0, columnspan=2, sticky="we")
         self.q_on = tk.BooleanVar(value=self.cfg["quests"]["enabled"])
         ttk.Checkbutton(q, text="Do quests from", variable=self.q_on).grid(row=0, column=0, sticky="w")
         self.giver = ttk.Combobox(q, values=GIVERS, width=16)
@@ -63,27 +65,24 @@ class App:
         self.giver.grid(row=0, column=1, padx=6)
 
         b = ttk.Frame(f)
-        b.grid(row=9, column=0, columnspan=2, pady=8)
+        b.grid(row=10, column=0, columnspan=2, pady=8)
         hk = self.cfg["hotkeys"]
         ttk.Button(b, text=f"Start ({hk['start'].upper()})", command=self.start).grid(row=0, column=0, padx=4)
         ttk.Button(b, text=f"Stop ({hk['stop'].upper()})", command=self.stop).grid(row=0, column=1, padx=4)
 
         self.log = ScrolledText(f, width=62, height=13, state="disabled", font=("Consolas", 9), wrap="word")
-        self.log.grid(row=10, column=0, columnspan=2)
+        self.log.grid(row=11, column=0, columnspan=2)
 
         keyboard.add_hotkey(hk["start"], lambda: root.after(0, self.start))
         keyboard.add_hotkey(hk["stop"], self.stop)
         root.protocol("WM_DELETE_WINDOW", self.quit)
         root.after(100, self.pump)
-        if not paths.available():
-            self.logs.put("Welcome! Do the 3 setup steps at the top first (open Bee Swarm before you start).")
-        else:
-            self.logs.put("Ready. Open Bee Swarm, then press Start.")
+        self.logs.put("Before your first run: set your hive slot and move speed, then press "
+                      "'1. Calibrate screen'. Then open Bee Swarm and press Start.")
 
     # ---------- layout helpers ----------
     def _fields(self):
-        names = set(config.FIELDS) | {p for p in paths.available()
-                                      if p != "hive nudge" and not p.startswith("quest ")}
+        names = set(config.FIELDS) | {p for p in paths.available() if not p.startswith("quest ")}
         return sorted(names)
 
     def _combo(self, f, row, label, values, value):
@@ -105,7 +104,7 @@ class App:
         if self.tok_frame:
             self.tok_frame.destroy()
         tok = ttk.LabelFrame(self.f, text="Token AI - grab these tokens", padding=6)
-        tok.grid(row=7, column=0, columnspan=2, sticky="we", pady=6)
+        tok.grid(row=8, column=0, columnspan=2, sticky="we", pady=6)
         self.tok_frame = tok
         ttk.Checkbutton(tok, text="On", variable=self.tok_on).grid(row=0, column=0, sticky="w")
         self.tok_vars = {}
@@ -127,6 +126,9 @@ class App:
         c["gather_minutes"] = float(self.minutes.get())
         c["convert_at_percent"] = float(self.convert.get())
         c["hive_slot"] = int(float(self.slot.get()))
+        c["move_speed"] = float(self.speed.get())
+        if not 1 <= c["hive_slot"] <= 6 or c["move_speed"] <= 0:
+            raise ValueError("hive slot must be 1-6 and move speed above 0")
         c["tokens"]["enabled"] = self.tok_on.get()
         c["tokens"]["wanted"] = [n for n, v in self.tok_vars.items() if v.get()]
         c["quests"]["enabled"] = self.q_on.get()
@@ -283,7 +285,8 @@ def selftest():
     img = np.full((50, 400, 3), 30, np.uint8)
     cv2.putText(img, "45,000/50,000", (8, 33), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
     pct = actions.parse_backpack(" ".join(ocr.read_lines(img)))
-    (config.ROOT / "selftest.txt").write_text(f"backpack={pct}\n")
+    from bssmacro import paths
+    (config.ROOT / "selftest.txt").write_text(f"backpack={pct} routes={len(paths.NATRO)}\n")
 
 
 if __name__ == "__main__":

@@ -95,7 +95,7 @@ def turn_in(game, cfg):
     giver = cfg["quests"]["giver"]
     control.log(f"Quest done! Taking it to {giver.replace('_', ' ')}")
     actions.reset_character(game, cfg)
-    paths.play(f"quest_{giver}", cfg["hive_slot"])
+    paths.play(f"quest_{giver}", cfg)
     control.tap("e")
     dx, dy = cfg["points"]["dialog"]
     for _ in range(cfg["quests"]["dialog_clicks"]):

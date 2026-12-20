@@ -4,7 +4,7 @@ import unittest
 import cv2
 import numpy as np
 
-from bssmacro import actions, patterns, quests, tokens
+from bssmacro import actions, align, paths, patterns, quests, tokens
 from bssmacro.config import DEFAULTS
 
 MOBS = DEFAULTS["quests"]["mob_fields"].keys()
@@ -60,6 +60,26 @@ class TokenFinder(unittest.TestCase):
         _, x, y, _ = hits[0]
         self.assertLess(abs(x - 123), 5)
         self.assertLess(abs(y - 323), 5)
+
+
+class NatroRoutes(unittest.TestCase):
+    def test_every_field_has_a_builtin_route(self):
+        from bssmacro.config import FIELDS
+        for f in FIELDS:
+            self.assertIsNotNone(paths.builtin(f), f)
+        for g in ["black_bear", "brown_bear", "polar_bear", "bucko_bee", "riley_bee", "honey_bee"]:
+            self.assertIsNotNone(paths.builtin("quest_" + g), g)
+
+    def test_sunflower_matches_natro(self):
+        self.assertEqual(paths.builtin("sunflower"), [
+            ["ramp"], ["walk", 9.0, ["s"]], ["walk", 6.75, ["s", "d"]],
+            ["tap", ".", 2], ["walk", 29.0, ["d"]]])
+
+    def test_hive_colour_detection(self):
+        img = np.zeros((270, 1920, 3), np.uint8)
+        self.assertEqual(align.colour_patches(img, align.HIVE), 0)
+        img[50:150, 300:1500] = (0x0C, 0x8F, 0xD2)   # hive gold (BGR)
+        self.assertGreaterEqual(align.colour_patches(img, align.HIVE), 1920 * 1920 // 3200)
 
 
 if __name__ == "__main__":

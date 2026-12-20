@@ -28,7 +28,7 @@ def gather(game, cfg, field, hunter):
 
 def go_to_field(game, cfg, field):
     actions.reset_character(game, cfg)
-    paths.play(field, cfg["hive_slot"])
+    paths.play(field, cfg)
 
 
 def pick_field(game, cfg):

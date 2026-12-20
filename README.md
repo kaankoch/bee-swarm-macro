@@ -1,4 +1,4 @@
-# Bee Swarm Macro
+﻿# Bee Swarm Macro
 
 A free macro for Roblox **Bee Swarm Simulator**. No Python and no installing anything else.
 
@@ -15,21 +15,21 @@ A free macro for Roblox **Bee Swarm Simulator**. No Python and no installing any
 3. Open the folder and double-click **BeeSwarmMacro.exe**.
    If Windows says "Windows protected your PC", click **More info** → **Run anyway**.
 
-## First-time setup (about 5 minutes, all in the app)
+## First-time setup (about 3 minutes, all in the app)
 
 Open Bee Swarm first. Keep the Roblox window the same size every time you macro (fullscreen is easiest).
 
-1. **Calibrate screen:** the app tells you where to point your mouse. Hover over each spot and press **F8**.
-2. **Record route to field:** pick a field, click the button, then press **F6** in the game.
-   You reset to your hive. Walk to the field with the keyboard (WASD, Space, Shift, `,` `.` to turn),
-   then press **F7** when you're there. Do this once for each field you want.
-3. **Add token picture:** stand next to a token, click the button, type its name (like `haste`),
+1. **Hive slot:** type the number of the hive you claimed (1–6: slot 1 is the hive nearest the ramp, same numbering as Natro Macro).
+   Your hive can change between servers, so check it each time you join.
+2. **Move speed:** type the Movement Speed shown in your in-game stats (without buffs).
+3. **Calibrate screen:** the app tells you where to point your mouse. Hover over each spot and press **F8**.
+4. **Add token picture:** stand next to a token, click the button, type its name (like `haste`),
    then drag a box around it. Add 2–3 pictures of each token.
 
-For quests, pick the bear and click **Record route to quest bear**.
-
-**Your hive changes between servers.** Either join the same hive each time, or set "Hive slot"
-and record your routes again for each slot you use.
+**Routes to every field and to 6 quest givers are built in.** They come from Natro Macro.
+After each reset, the macro lines your camera up with your hive the same way Natro does, then walks the route.
+If a built-in route doesn't work for you, record your own with **Record my own field route**:
+press **F6** in the game, walk there with the keyboard, then press **F7**. Your recording replaces the built-in route.
 
 ## Macro
 
@@ -47,9 +47,19 @@ Pick your field, pattern and tokens, then press **F1** to start and **F3** to st
 ## Limits
 
 - It doesn't do quest tasks like "use a booster" or "feed treats". It skips those and keeps gathering.
-- If your movement speed changes a lot (new gear or bees), record your routes again.
+- If your movement speed changes (new gear or bees), update **Move speed** in the app.
+- Built-in routes don't account for Haste while walking, so a big Haste stack can make you overshoot.
+  The next reset fixes it.
+
+## Credits and license
+
+The built-in walking routes and the hive/camera alignment are adapted from
+[Natro Macro](https://github.com/NatroTeam/NatroMacro) by the Natro Team, which is licensed under GPL-3.0.
+This project is also GPL-3.0 (see `LICENSE.md`). You can use, share and change it for free,
+but if you share a changed version you have to share its source too.
 
 ## For developers
 
 Run from source with `start.bat`. Build the .exe with `build.bat`.
+Update the built-in routes from a NatroMacro checkout with `python tools\import_natro.py <NatroMacro folder>`.
 Tests: `.venv\Scripts\python -m unittest tests.test_offline`

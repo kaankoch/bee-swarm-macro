@@ -2,7 +2,7 @@
 import re
 import time
 
-from . import control, ocr, paths
+from . import align, control, ocr
 
 _SUFFIX = {"k": 1e3, "m": 1e6, "b": 1e9, "t": 1e12}
 
@@ -37,7 +37,7 @@ def backpack_percent(game, cfg):
     return parse_backpack(" ".join(ocr.read_lines(img)))
 
 
-def reset_character(game, cfg, nudge=True):
+def reset_character(game, cfg):
     game.focus()
     control.sleep(0.2)
     control.tap("esc")
@@ -46,9 +46,8 @@ def reset_character(game, cfg, nudge=True):
     control.sleep(0.5)
     control.tap("enter")
     control.sleep(cfg["reset_wait_seconds"])
-    # Optional small walk from the spawn point onto your hive pad.
-    if nudge and paths.exists("hive_nudge", cfg["hive_slot"]):
-        paths.play("hive_nudge", cfg["hive_slot"])
+    # Get onto your hive and point the camera the same way every time (from Natro Macro)
+    align.after_reset(game, cfg)
 
 
 def convert(game, cfg):

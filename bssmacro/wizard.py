@@ -57,7 +57,7 @@ def record_route(game, cfg, name, slot, say):
     say(f"RECORD ROUTE '{name}': click into Roblox and press F6 to start.")
     keyboard.wait("f6")
     say("   Resetting your character...")
-    actions.reset_character(game, {**cfg, "hive_slot": slot}, nudge=name != "hive_nudge")
+    actions.reset_character(game, {**cfg, "hive_slot": slot})
     say("   GO! Walk there using only the keyboard (WASD, Space, Shift, , and . to turn). "
         "Press F7 when you arrive.")
     events, held = [], set()

@@ -5,8 +5,9 @@
   "gather_minutes": 15,
   "convert_at_percent": 95,
   "backpack_check_seconds": 8,
-  "hive_slot": 0,
-  "reset_wait_seconds": 7,
+  "hive_slot": 1,
+  "move_speed": 28,
+  "reset_wait_seconds": 6,
   "convert_timeout_seconds": 300,
   "hotkeys": {
     "start": "f1",

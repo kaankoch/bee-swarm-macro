@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from . import actions, control, ocr, paths
 from .config import FIELDS
+from .gamedata import MOBS
 
 # longest names first so "pine tree" wins over "pine"
 _FIELDS = sorted(FIELDS, key=len, reverse=True)
@@ -85,7 +86,7 @@ def read_quest(game, cfg):
     lines = ocr.read_lines(game.grab(cfg["regions"]["quest_panel"]))
     control.click(*game.to_screen(fx, fy))  # close it again
     control.sleep(0.5)
-    tasks = parse_quest(lines, cfg["quests"]["mob_fields"].keys())
+    tasks = parse_quest(lines, MOBS.keys())
     for t in tasks:
         control.log(f"  quest: [{'x' if t.done else ' '}] {t.text[:60]}")
     return tasks

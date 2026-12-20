@@ -1,10 +1,19 @@
-﻿# Bee Swarm Macro
+# Bee Swarm Macro
 
 A free macro for Roblox **Bee Swarm Simulator**. No Python and no installing anything else.
 
-- **Gathering:** walks to your field, runs a pattern and makes honey when your backpack is full.
-- **Token AI:** spots the tokens you pick (Haste, Precision, Inspire…) and walks onto them.
-- **AFK quests:** reads your quest log, gathers in the right field or fights the right mobs, then turns the quest in.
+- **Gathering:** walks to your field and goes to the part of it you pick on a 3×3 grid. Then it places your
+  sprinklers, runs a pattern and makes honey when your backpack is full.
+- **Sprinklers:** pick your sprinkler and its hotbar slot. It places as many as that sprinkler allows,
+  using Natro's layouts.
+- **Token AI with priority:** rank your tokens and skip the useless ones. It draws a labelled box around
+  every token it sees (gold = going for it) and always grabs the best one first.
+- **Mobs:** knows every mob's fields and respawn timer, and saves its timers so they still work after a restart.
+  It hunts mobs when they're back, for kill quests or just for loot.
+- **AFK quests:** reads your quest log, gathers or hunts what it needs, then turns the quest in.
+- **Camera:** normal, top-down, flat 90° side view or your own tilt and zoom.
+- **Adjusts to you:** everything is timed from your move speed, and sprinkler jumps use your jump power.
+- **Clean Windows 11 look** with night mode.
 
 > Onett allows macros in Bee Swarm Simulator. Don't use this in other games that ban them.
 
@@ -21,7 +30,7 @@ Open Bee Swarm first. Keep the Roblox window the same size every time you macro 
 
 1. **Hive slot:** type the number of the hive you claimed (1–6: slot 1 is the hive nearest the ramp, same numbering as Natro Macro).
    Your hive can change between servers, so check it each time you join.
-2. **Move speed:** type the Movement Speed shown in your in-game stats (without buffs).
+2. **Move speed and jump power:** type them from your in-game stats (move speed without buffs).
 3. **Calibrate screen:** the app tells you where to point your mouse. Hover over each spot and press **F8**.
 4. **Add token picture:** stand next to a token, click the button, type its name (like `haste`),
    then drag a box around it. Add 2–3 pictures of each token.
@@ -34,6 +43,10 @@ press **F6** in the game, walk there with the keyboard, then press **F7**. Your 
 ## Macro
 
 Pick your field, pattern and tokens, then press **F1** to start and **F3** to stop.
+
+**Where in the field:** the 3×3 grid's directions are as seen from your hive, looking out at the map
+(the way your camera faces right after a reset). The macro counts how much each route turns the camera,
+so "upper left" always means the same side of the field.
 
 ## Extra settings (config.json, next to the .exe)
 

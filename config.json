@@ -7,6 +7,31 @@
   "backpack_check_seconds": 8,
   "hive_slot": 1,
   "move_speed": 28,
+  "jump_power": 70,
+  "theme": "dark",
+  "spots": {},
+  "spot_distance": 8,
+  "sprinkler": {
+    "type": "None",
+    "slot": 1
+  },
+  "camera": {
+    "view": "Normal",
+    "tilt": 7,
+    "zoom_out": 0
+  },
+  "mobs": {
+    "enabled": false,
+    "respawn_reduction": 0,
+    "hunt": {
+      "ladybug": true,
+      "rhino beetle": true,
+      "spider": false,
+      "mantis": false,
+      "scorpion": false,
+      "werewolf": false
+    }
+  },
   "reset_wait_seconds": 6,
   "convert_timeout_seconds": 300,
   "hotkeys": {
@@ -15,7 +40,9 @@
   },
   "tokens": {
     "enabled": true,
-    "wanted": [],
+    "show_boxes": true,
+    "priority": [],
+    "skip": [],
     "threshold": 0.78,
     "search_scale": 0.5,
     "move_scale": 1.6,

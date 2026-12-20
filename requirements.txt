@@ -4,3 +4,4 @@ numpy==2.5.5
 opencv-python==5.1.0.95
 PyDirectInput==1.0.4
 rapidocr-onnxruntime==1.4.4
+sv-ttk==2.6.1

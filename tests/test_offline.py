@@ -4,7 +4,7 @@ import unittest
 import cv2
 import numpy as np
 
-from bssmacro import actions, align, paths, patterns, quests, tokens
+from bssmacro import actions, align, field, mobs, paths, patterns, quests, tokens
 from bssmacro.config import DEFAULTS
 
 MOBS = DEFAULTS["quests"]["mob_fields"].keys()
@@ -57,7 +57,7 @@ class TokenFinder(unittest.TestCase):
         scene[300:300 + big.shape[0], 100:100 + big.shape[1]] = big
         hits = tokens.find(scene, [("haste", tpl)], 0.75)
         self.assertEqual(len(hits), 1)
-        _, x, y, _ = hits[0]
+        _, x, y, _, _, _ = hits[0]
         self.assertLess(abs(x - 123), 5)
         self.assertLess(abs(y - 323), 5)
 
@@ -80,6 +80,70 @@ class NatroRoutes(unittest.TestCase):
         self.assertEqual(align.colour_patches(img, align.HIVE), 0)
         img[50:150, 300:1500] = (0x0C, 0x8F, 0xD2)   # hive gold (BGR)
         self.assertGreaterEqual(align.colour_patches(img, align.HIVE), 1920 * 1920 // 3200)
+
+
+class FieldSpots(unittest.TestCase):
+    def test_no_turn_keeps_spot(self):
+        self.assertEqual(field.hive_spot_to_camera("Upper Left", 0), "Upper Left")
+
+    def test_camera_turned_right_90(self):
+        # camera now faces where "right" was, so the old "up" is on your left
+        self.assertEqual(field.hive_spot_to_camera("Upper", 2), "Left")
+        self.assertEqual(field.hive_spot_to_camera("Upper Right", 2), "Upper Left")
+        self.assertEqual(field.hive_spot_to_camera("Upper", 4), "Lower")
+        self.assertEqual(field.hive_spot_to_camera("Center", 3), "Center")
+
+    def test_route_turns(self):
+        cfg = {"hive_slot": 1}
+        self.assertEqual(field.route_turns("sunflower", cfg), 2)    # RotRight 2
+        self.assertEqual(field.route_turns("blue flower", cfg), 6)  # RotLeft 2
+
+    def test_diamond_places_four(self):
+        placed, moves = [], []
+        cfg = {"move_speed": 28, "jump_power": 70, "sprinkler": {"type": "Diamond Drenchers", "slot": 1}}
+        sp = field.Sprinklers(None, cfg)
+        sp._jump_place = lambda: placed.append(1)
+        sp._move = lambda ms, *k: moves.append(k)
+        orig = field.control.sleep
+        field.control.sleep = lambda s: None
+        try:
+            sp.place("Upper Left")
+        finally:
+            field.control.sleep = orig
+        self.assertEqual(len(placed), 4)
+        self.assertEqual(moves, [("s",), ("d",), ("w",), ("a",)])  # a square, back to start
+
+
+class MobTimers(unittest.TestCase):
+    def setUp(self):
+        self.orig = mobs.TIMERS
+        import tempfile, pathlib
+        self.tmp = tempfile.TemporaryDirectory()
+        mobs.TIMERS = pathlib.Path(self.tmp.name) / "t.json"
+
+    def tearDown(self):
+        mobs.TIMERS = self.orig
+        self.tmp.cleanup()
+
+    def test_respawn(self):
+        cfg = {"mobs": {"respawn_reduction": 0}}
+        self.assertEqual(mobs.time_left("ladybug", "clover", cfg), 0)
+        mobs.mark_killed("clover", now=1000)
+        self.assertEqual(mobs.time_left("ladybug", "clover", cfg, now=1100), 230)
+        self.assertEqual(mobs.time_left("rhino beetle", "clover", cfg, now=1100), 230)
+        self.assertEqual(mobs.time_left("ladybug", "strawberry", cfg, now=1100), 0)
+        cfg["mobs"]["respawn_reduction"] = 50
+        self.assertEqual(mobs.time_left("ladybug", "clover", cfg, now=1100), 65)
+
+
+class TokenPriority(unittest.TestCase):
+    def test_priority_beats_distance_and_skip_is_ignored(self):
+        rank = {"haste": 0, "precision": 1}
+        hits = [("precision", 0, 0, 0.9, 10, 10), ("haste", 0, 0, 0.9, 10, 10), ("honey", 0, 0, 0.9, 10, 10)]
+        pos = {"precision": (0.5, 0.6), "haste": (0.9, 0.9), "honey": (0.5, 0.61)}
+        best = tokens.pick(hits, rank, (0.5, 0.62), lambda h: pos[h[0]])
+        self.assertEqual(best[0], "haste")
+        self.assertIsNone(tokens.pick([hits[2]], rank, (0.5, 0.62), lambda h: pos[h[0]]))
 
 
 if __name__ == "__main__":

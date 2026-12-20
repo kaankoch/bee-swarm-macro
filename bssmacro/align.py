@@ -81,8 +81,10 @@ def face_away_from_hive(game):
 
 
 def after_reset(game, cfg):
+    from .field import normalize_camera
     tile = 4 / cfg["move_speed"]
     slot = cfg["hive_slot"]
+    normalize_camera()
     if not at_hive(game) and 1 <= slot <= 6 and detect_spawn(game):
         control.log("Walking from the spawn to your hive")
         control.tap("o", 8, 0.05)

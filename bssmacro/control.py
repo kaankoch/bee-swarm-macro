@@ -1,0 +1,100 @@
+"""Keyboard/mouse input that the macro can stop at any moment (F3)."""
+import threading
+import time
+
+import pydirectinput
+
+pydirectinput.PAUSE = 0
+pydirectinput.FAILSAFE = False
+
+
+class StopMacro(Exception):
+    """Raised inside the bot thread when the user presses Stop."""
+
+
+_stop = threading.Event()
+_held = set()
+_logger = print
+
+
+def set_logger(fn):
+    global _logger
+    _logger = fn
+
+
+def log(msg):
+    _logger(time.strftime("%H:%M:%S ") + msg)
+
+
+def request_stop():
+    _stop.set()
+
+
+def reset_stop():
+    _stop.clear()
+
+
+def stopped():
+    return _stop.is_set()
+
+
+def check():
+    if _stop.is_set():
+        release_all()
+        raise StopMacro()
+
+
+def sleep(seconds):
+    end = time.monotonic() + max(0.0, seconds)
+    while True:
+        check()
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(left, 0.03))
+
+
+def key_down(key):
+    check()
+    pydirectinput.keyDown(key)
+    _held.add(key)
+
+
+def key_up(key):
+    pydirectinput.keyUp(key)
+    _held.discard(key)
+
+
+def release_all():
+    for key in list(_held):
+        pydirectinput.keyUp(key)
+    _held.clear()
+
+
+def tap(key, times=1, gap=0.1):
+    for _ in range(times):
+        key_down(key)
+        time.sleep(0.05)
+        key_up(key)
+        sleep(gap)
+
+
+def hold(keys, seconds):
+    if isinstance(keys, str):
+        keys = (keys,) if keys else ()
+    for k in keys:
+        key_down(k)
+    try:
+        sleep(seconds)
+    finally:
+        for k in keys:
+            key_up(k)
+
+
+def click(x, y):
+    check()
+    pydirectinput.moveTo(int(x), int(y))
+    time.sleep(0.05)
+    # Roblox sometimes ignores a click unless the mouse moved a pixel first.
+    pydirectinput.moveRel(1, 0)
+    pydirectinput.click()

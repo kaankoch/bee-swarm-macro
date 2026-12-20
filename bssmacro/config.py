@@ -1,0 +1,80 @@
+import copy
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG_FILE = ROOT / "config.json"
+PATHS_DIR = ROOT / "paths"
+TOKENS_DIR = ROOT / "templates" / "tokens"
+
+FIELDS = [
+    "sunflower", "dandelion", "mushroom", "blue flower", "clover", "strawberry",
+    "spider", "bamboo", "pineapple", "stump", "cactus", "pumpkin", "pine tree",
+    "rose", "mountain top", "pepper", "coconut",
+]
+
+DEFAULTS = {
+    "field": "sunflower",
+    "pattern": "snake",
+    "pattern_size": 1.0,
+    "gather_minutes": 15,
+    "convert_at_percent": 95,
+    "backpack_check_seconds": 8,
+    "hive_slot": 0,
+    "reset_wait_seconds": 7,
+    "convert_timeout_seconds": 300,
+    "hotkeys": {"start": "f1", "stop": "f3"},
+    "tokens": {
+        "enabled": True,
+        "wanted": [],
+        "threshold": 0.78,
+        "search_scale": 0.5,
+        "move_scale": 1.6,
+        "max_moves": 6,
+    },
+    "quests": {
+        "enabled": False,
+        "giver": "black_bear",
+        "dialog_clicks": 12,
+        "fallback_field": "sunflower",
+        "color_fields": {"white": "sunflower", "red": "mushroom", "blue": "blue flower"},
+        "mob_fields": {
+            "ladybug": "strawberry",
+            "rhino beetle": "blue flower",
+            "spider": "spider",
+            "mantis": "pineapple",
+            "scorpion": "rose",
+            "werewolf": "pumpkin",
+        },
+    },
+    "regions": {
+        "backpack": [0.40, 0.0, 0.62, 0.045],
+        "quest_panel": [0.0, 0.15, 0.30, 0.85],
+        "ground": [0.05, 0.30, 0.95, 0.97],
+    },
+    "points": {
+        "quest_button": [0.02, 0.13],
+        "dialog": [0.5, 0.8],
+        "player": [0.5, 0.62],
+    },
+}
+
+
+def _merge(base, extra):
+    for k, v in extra.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _merge(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
+def load():
+    cfg = copy.deepcopy(DEFAULTS)
+    if CONFIG_FILE.exists():
+        _merge(cfg, json.loads(CONFIG_FILE.read_text(encoding="utf-8")))
+    return cfg
+
+
+def save(cfg):
+    CONFIG_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")

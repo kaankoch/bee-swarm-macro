@@ -32,6 +32,7 @@ DEFAULTS = {
     "spawn_at_hive": True,
     "travel": "walk",
     "cannon_search_seconds": 5,
+    "cannon_extra_tiles": 2,
     "lowest_graphics": True,
     "realign_minutes": 4,
     "sprinkler_every_trip": True,

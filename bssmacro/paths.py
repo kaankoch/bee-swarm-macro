@@ -158,12 +158,29 @@ def go_to_cannon(game, cfg):
         control.release_all()
     if found:
         control.log("Reached the red cannon - stopping")
-        for _ in range(9):                          # stand still, then make sure we didn't run past it (Natro)
-            control.sleep(0.5)
-            if _cannon_here(game, use_text=True):
-                control.log("At the red cannon - firing")
-                return
-            control.hold("a", 1.5 * tile)
+    control.sleep(0.4)
+    if _cannon_here(game, use_text=True):
+        control.log("At the red cannon - firing")
+        return
+    # stopped just short: a couple more steps to the right, a little at a time
+    extra = cfg["cannon_extra_tiles"]
+    step = 0.5
+    done = 0.0
+    while done < extra:
+        control.hold("d", step * tile)
+        done += step
+        control.sleep(0.25)
+        if _cannon_here(game, use_text=False):
+            control.log("At the red cannon - firing")
+            control.sleep(0.25)
+            return
+    # still nothing: maybe we ran past it after all, so step back (Natro's overrun check)
+    for _ in range(4):
+        control.hold("a", 1.5 * tile)
+        control.sleep(0.4)
+        if _cannon_here(game, use_text=True):
+            control.log("At the red cannon - firing")
+            return
     _save_miss(game)
     raise CannonMissed()
 

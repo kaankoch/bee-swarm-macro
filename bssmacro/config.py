@@ -29,6 +29,7 @@ DEFAULTS = {
     "move_speed": 28,
     "jump_power": 70,
     "bees": 0,
+    "spawn_at_hive": True,
     "travel": "walk",
     "cannon_search_seconds": 5,
     "lowest_graphics": True,

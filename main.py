@@ -437,6 +437,9 @@ class App:
                   "move speed.\nJump power sets how long to jump before dropping a sprinkler (it also "
                   "corrects itself).", style="Hint.TLabel", justify="left").grid(
             row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.spawn_hive = tk.BooleanVar(value=c["spawn_at_hive"])
+        ttk.Checkbutton(card, text="I respawn on my hive (skip the walk from spawn)", style="Switch.TCheckbutton",
+                        variable=self.spawn_hive).grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         card = self._card(tab, "Screen")
         ttk.Button(card, text="Calibrate screen", style="Accent.TButton", command=self.calibrate).pack(
@@ -620,6 +623,7 @@ class App:
         c["hive"].update(color=self.hive_color.get(), walk_home=self.walk_home.get(),
                          wait_after_convert=float(self.wait_after.var.get()), balloon=self.balloon.get(),
                          balloon_minutes=float(self.balloon_min.var.get()))
+        c["spawn_at_hive"] = self.spawn_hive.get()
         c["travel"] = self.travel.get()
         c["bees"] = int(float(self.bees.var.get()))
         c["realign_minutes"] = float(self.realign.var.get())

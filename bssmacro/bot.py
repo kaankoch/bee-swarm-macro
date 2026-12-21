@@ -75,8 +75,19 @@ def check_quests(game, cfg):
         control.log("Couldn't read the quest log - gathering in your normal field")
         return cfg["field"], [], [], []
     if quests.all_done(tasks):
-        quests.turn_in(game, cfg)
-        tasks = quests.read_quest(game, cfg)
+        giver = cfg["quests"]["giver"]
+        if paths.exists(f"quest_{giver}"):
+            quests.turn_in(game, cfg)
+            tasks = quests.read_quest(game, cfg)
+        else:
+            control.log(f"*** {giver.replace('_', ' ').title()} quest is done! Turn it in yourself, "
+                        "then the macro picks up the next one. Gathering meanwhile. ***")
+            try:
+                import winsound
+                winsound.MessageBeep(winsound.MB_ICONASTERISK)
+            except Exception:
+                pass
+            return cfg["field"], [], [], []
     open_tasks = [t for t in tasks if not t.done]
     need_mobs = [t.target for t in open_tasks if t.kind == "mob"]
     boosters = [t.target for t in open_tasks if t.kind == "booster"]

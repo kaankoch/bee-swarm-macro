@@ -18,7 +18,8 @@ from bssmacro.gamedata import COMMON_TOKENS, MOBS, SPOT_ICONS, SPOTS, SPRINKLERS
 from bssmacro.overlay import Overlay
 from bssmacro.window import Game, cursor_pos
 
-GIVERS = ["black_bear", "brown_bear", "polar_bear", "bucko_bee", "riley_bee", "honey_bee"]
+GIVERS = ["black_bear", "brown_bear", "polar_bear", "bucko_bee", "riley_bee", "honey_bee",
+          "mother_bear", "panda_bear", "science_bear", "spirit_bear"]
 LOG_COLOURS = {"dark": ("#1f1f1f", "#e8e8e8"), "light": ("#fbfbfb", "#1b1b1b")}
 
 
@@ -319,6 +320,15 @@ class App:
                 "Mixed": "Mixed hive: sunflower, dandelion, clover, pineapple, mountain top work well."}
         self.hive_txt.configure(text=tips[self.hive_color.get()])
 
+    def _giver_info(self):
+        g = self.giver.get()
+        if paths.exists(f"quest_{g}"):
+            txt = "Does the tasks and walks over to turn the quest in by itself."
+        else:
+            txt = ("No route to this bear, so it does the tasks, then tells you in the log to turn\n"
+                   "the quest in yourself (and plays a sound). It keeps gathering while it waits.")
+        self.giver_txt.configure(text=txt + "\nKill quests go to the field where that mob is back.")
+
     def _zones(self):
         try:
             n = int(float(self.bees.var.get()))
@@ -381,8 +391,10 @@ class App:
                         variable=self.q_on).grid(row=0, column=0, sticky="w")
         self.giver = self._combo(card, GIVERS, q["giver"], 16)
         self.giver.grid(row=0, column=1, padx=10)
-        ttk.Label(card, text="Kill quests go to the field where that mob is back.", style="Hint.TLabel").grid(
-            row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.giver.bind("<<ComboboxSelected>>", lambda e: self._giver_info())
+        self.giver_txt = ttk.Label(card, style="Hint.TLabel", justify="left")
+        self.giver_txt.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self._giver_info()
 
         m = self.cfg["mobs"]
         card = self._card(tab, "Mobs")

@@ -84,8 +84,9 @@ def after_reset(game, cfg):
     from .field import normalize_camera
     tile = 4 / cfg["move_speed"]
     slot = cfg["hive_slot"]
+    from .hive import at_hive as on_hive_pad      # quick picture check (Natro), not slow OCR
     normalize_camera()
-    if not at_hive(game) and 1 <= slot <= 6 and detect_spawn(game):
+    if not on_hive_pad(game) and 1 <= slot <= 6 and detect_spawn(game):
         control.log("Walking from the spawn to your hive")
         control.tap("o", 8, 0.05)
         for keys, tiles in SLOT_MOVES[slot - 1]:

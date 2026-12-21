@@ -101,44 +101,69 @@ class CannonMissed(Exception):
     pass
 
 
-def go_to_ramp(cfg):
+def go_to_ramp(cfg, keep_right=False):
+    """Off your hive to the back wall, then straight right to the ramp (Natro's nm_gotoRamp).
+    keep_right: leave D held so the cannon run carries straight on."""
     tile = 4 / cfg["move_speed"]
     control.hold("w", 5 * tile)
-    control.hold("d", (9.2 * cfg["hive_slot"] - 4) * tile)
+    control.key_down("d")
+    control.sleep((9.2 * cfg["hive_slot"] - 4) * tile)
+    if not keep_right:
+        control.key_up("d")
+
+
+def _save_miss(game):
+    """Keep a picture of what the top of the screen looked like, to fix detection later."""
+    try:
+        import cv2
+        from .config import ROOT
+        d = ROOT / "debug"
+        d.mkdir(exist_ok=True)
+        cv2.imencode(".png", game.grab())[1].tofile(str(d / "cannon_missed.png"))
+        control.log(f"Saved a screenshot to {d / 'cannon_missed.png'} - send it if this keeps happening")
+    except Exception:
+        pass
+
+
+def _cannon_here(game, use_text):
+    img = vision.prompt_strip(game)
+    return vision.cannon_visible(game, img) or (use_text and vision.cannon_text(img))
 
 
 def go_to_cannon(game, cfg):
-    """From the ramp: hop up and walk right until the red cannon prompt shows (Natro's nm_gotoCannon)."""
-    from .actions import reset_character
+    """From the ramp: hop up and keep holding right until the red cannon's E prompt shows
+    (Natro's nm_gotoCannon). Gives up quickly instead of pushing into the wall."""
     tile = 4 / cfg["move_speed"]
-    for attempt in range(3):
-        control.key_down("space")
-        control.key_down("d")
-        control.sleep(0.1)
-        control.key_up("space")
-        control.sleep(2 * tile)
-        control.key_down("w")
-        control.sleep(1.5 * tile)
-        control.key_up("w")
-        found = False
-        end = time.monotonic() + 20
+    control.log("Heading up to the red cannon")
+    control.key_down("space")
+    control.key_down("d")
+    control.sleep(0.1)
+    control.key_up("space")
+    control.sleep(2 * tile)
+    control.key_down("w")
+    control.sleep(1.5 * tile)
+    control.key_up("w")
+    found = False
+    end = time.monotonic() + max(cfg["cannon_search_seconds"], 25 * tile)   # slow characters get longer
+    n = 0
+    try:
         while time.monotonic() < end:
-            if vision.cannon_visible(game):
+            n += 1
+            if _cannon_here(game, use_text=n % 4 == 0):    # text check every 4th look (it's slower)
                 found = True
                 break
             control.sleep(0.02)
+    finally:
+        control.key_up("d")
         control.release_all()
-        if found:
-            for _ in range(9):                      # make sure we didn't run past it
-                control.sleep(0.5)
-                if vision.cannon_visible(game):
-                    control.log("At the red cannon - firing")
-                    return
-                control.hold("a", 1.5 * tile)
-        if attempt < 2:
-            control.log("Missed the cannon - trying again")
-            reset_character(game, cfg)
-            go_to_ramp(cfg)
+    if found:
+        for _ in range(6):                          # make sure we didn't run past it
+            control.sleep(0.3)
+            if _cannon_here(game, use_text=True):
+                control.log("At the red cannon - firing")
+                return
+            control.hold("a", 1.5 * tile)
+    _save_miss(game)
     raise CannonMissed()
 
 
@@ -150,10 +175,10 @@ def _play_builtin(name, ops, cfg, announce=True):
     tile = 4 / cfg["move_speed"]  # Natro: 1 tile = 4 studs, move speed is studs per second
     if announce:
         control.log(f"Going to {name.replace('_', ' ')}" + (" by cannon" if ["cannon"] in ops else ""))
-    for op in ops:
+    for i, op in enumerate(ops):
         kind = op[0]
         if kind == "ramp":           # from your hive over to the ramp (Natro's nm_gotoRamp)
-            go_to_ramp(cfg)
+            go_to_ramp(cfg, keep_right=i + 1 < len(ops) and ops[i + 1] == ["cannon"])
         elif kind == "cannon":
             go_to_cannon(Game(), cfg)
         elif kind == "walk":

@@ -45,11 +45,23 @@ def find(haystack, name, variation=2):
     return None
 
 
-def cannon_visible(game):
-    """The red cannon's 'E' prompt, in the top middle of the screen."""
+def prompt_strip(game):
+    """Top middle of the screen (400 x 125 px), where Bee Swarm shows the 'E' prompt."""
     x, y, w, h = game.rect
     region = [max(0, (w / 2 - 200) / w), 0, min(1, (w / 2 + 200) / w), min(1, 125 / h)]
-    return find(game.grab(region), "redcannon.png") is not None
+    return game.grab(region)
+
+
+def cannon_visible(game, img=None):
+    """The red cannon's 'E' prompt (Natro's picture)."""
+    return find(prompt_strip(game) if img is None else img, "redcannon.png") is not None
+
+
+def cannon_text(img):
+    """Backup check: read the prompt's words."""
+    from . import ocr
+    text = " ".join(ocr.read_lines(img)).lower()
+    return "cannon" in text
 
 
 def saturator_offset(game):

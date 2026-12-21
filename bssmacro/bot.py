@@ -133,6 +133,9 @@ def run(cfg, show_tokens=None):
     if cfg["lowest_graphics"]:
         lowest_graphics(game)
     control.log("Macro started (press F3 to stop)")
+    import threading
+    from . import ocr
+    threading.Thread(target=lambda: ocr.read_lines(game.grab([0, 0, 0.1, 0.1])), daemon=True).start()  # warm up OCR
     home = False
     try:
         while True:

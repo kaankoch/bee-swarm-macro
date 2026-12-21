@@ -30,6 +30,7 @@ DEFAULTS = {
     "jump_power": 70,
     "bees": 0,
     "travel": "walk",
+    "cannon_search_seconds": 5,
     "lowest_graphics": True,
     "realign_minutes": 4,
     "sprinkler_every_trip": True,

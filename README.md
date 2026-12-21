@@ -32,19 +32,31 @@ Open Bee Swarm first. Keep the Roblox window the same size every time you macro 
    Your hive can change between servers, so check it each time you join.
 2. **Move speed and jump power:** type them from your in-game stats (move speed without buffs).
 3. **Calibrate screen:** the app tells you where to point your mouse. Hover over each spot and press **F8**.
-4. **Add token picture:** stand next to a token, click the button, type its name (like `haste`),
-   then drag a box around it. Add 2–3 pictures of each token.
+4. **Bees in your hive:** type how many bees you have (Travel tab) so it only goes to fields you've unlocked.
+5. **Teach tokens:** in the Tokens tab pick a token name, then in the game put your mouse on that token
+   and press **F9**. Do this once or twice per token. (Bee Swarm's token pictures can't be
+   included or downloaded for you: the wiki blocks bots, and the art belongs to the game's makers.)
 
-**Routes to every field and to 6 quest givers are built in.** They come from Natro Macro.
-After each reset, the macro lines your camera up with your hive the same way Natro does, then walks the route.
-If a built-in route doesn't work for you, record your own with **Record my own field route**:
-press **F6** in the game, walk there with the keyboard, then press **F7**. Your recording replaces the built-in route.
+**Nothing to record.** Everything below comes from Natro Macro and is built in:
+routes to all 17 fields, 6 quest givers and 3 field boosters (walking *and* red cannon), Natro's 12
+gather patterns with its tuned settings for every field, and the full quest lists for Black Bear,
+Polar Bear, Bucko Bee and Riley Bee.
 
 ## Macro
 
-Pick your field, pattern and tokens, then press **F1** to start and **F3** to stop.
+Press **F1** to start and **F3** to stop.
 
-**Where in the field:** the 3×3 grid's directions are as seen from your hive, looking out at the map
+- **Gathering** holds your collector (left mouse) and runs the pattern without stopping between keys.
+  Every loop ends back on its start spot; it also resets and walks back every few minutes so small slips never add up.
+  With a Supreme Saturator it re-centres on it after every loop.
+- **Token AI** watches the screen in the background (blur or lag never pauses the pattern), boxes every token it knows
+  (gold = going for it), runs to the best one by your priority, then walks straight back to where the pattern was.
+- **Quests:** reads the quest, recognises it by name, goes to the right fields, kills the mobs when they're back,
+  uses field boosters, and grabs token items the quest asks for first. Feeding and ant challenges are skipped.
+- **If you die** while gathering, it comes back to the same field and finishes the time that was left.
+- **Lowest graphics** is set when you press Start (you can turn that off).
+
+**Where in the field:** each field starts on Natro's spot. The 3×3 grid's directions are as seen from your hive, looking out at the map
 (the way your camera faces right after a reset). The macro counts how much each route turns the camera,
 so "upper left" always means the same side of the field.
 
@@ -59,14 +71,17 @@ so "upper left" always means the same side of the field.
 
 ## Limits
 
-- It doesn't do quest tasks like "use a booster" or "feed treats". It skips those and keeps gathering.
+- It skips quest tasks like "feed treats" or ant challenges and keeps gathering.
+- Only the red cannon is used. Fields without a cannon route are walked.
+- Not every in-game moment has been tested yet: if a route, the camera spot or the cannon is off for you, tell us in an Issue.
 - If your movement speed changes (new gear or bees), update **Move speed** in the app.
 - Built-in routes don't account for Haste while walking, so a big Haste stack can make you overshoot.
   The next reset fixes it.
 
 ## Credits and license
 
-The built-in walking routes and the hive/camera alignment are adapted from
+The built-in routes (walking and cannon), gather patterns, field settings, quest lists, cannon/saturator
+pictures, death check and hive/camera alignment are adapted from
 [Natro Macro](https://github.com/NatroTeam/NatroMacro) by the Natro Team, which is licensed under GPL-3.0.
 This project is also GPL-3.0 (see `LICENSE.md`). You can use, share and change it for free,
 but if you share a changed version you have to share its source too.

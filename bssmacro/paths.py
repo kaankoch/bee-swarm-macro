@@ -1,23 +1,36 @@
-"""Walking routes (hive -> field, hive -> quest giver).
+"""Built-in routes from Natro Macro (GPL-3.0): hive -> every field, quest giver and booster,
+by walking or by the red cannon. Measured in tiles and timed with your move speed and hive slot.
 
-Two kinds:
-- Built-in routes from Natro Macro (natro_routes.json), measured in tiles and timed
-  with your move speed and hive slot.
-- Routes you record yourself in the app (paths/*.json). A recorded route wins over
-  the built-in one with the same name.
+Routes you recorded with an older version (paths/*.json) still work and win if present.
 """
 import json
 import time
 from pathlib import Path
 
-from . import control
+from . import control, vision
 from .config import PATHS_DIR
 
-NATRO = json.loads((Path(__file__).parent / "natro_routes.json").read_text(encoding="utf-8"))
+_DATA = json.loads((Path(__file__).parent / "natro_routes.json").read_text(encoding="utf-8"))
+NATRO = _DATA["walk"]
+CANNON = _DATA["cannon"]
+
+# Bee gates: how many bees you need to enter each field
+ZONE_BEES = {"sunflower": 0, "dandelion": 0, "mushroom": 0, "blue flower": 0, "clover": 0,
+             "spider": 5, "strawberry": 5, "bamboo": 5, "pineapple": 10, "stump": 10,
+             "cactus": 15, "pumpkin": 15, "pine tree": 15, "rose": 15,
+             "mountain top": 25, "pepper": 35, "coconut": 35}
 
 
 def _slug(name):
     return name.replace(" ", "_").lower()
+
+
+def _key(name):
+    return name.replace("_", " ").lower() if not name.startswith(("quest_", "booster_")) else name
+
+
+def unlocked(name, cfg):
+    return cfg["bees"] >= ZONE_BEES.get(name, 0)
 
 
 def path_file(name, slot=0):
@@ -28,8 +41,11 @@ def path_file(name, slot=0):
     return PATHS_DIR / f"{_slug(name)}.json"
 
 
-def builtin(name):
-    return NATRO.get(name.replace("_", " ").lower()) or NATRO.get(_slug(name))
+def builtin(name, cfg=None):
+    k = _key(name)
+    if cfg and cfg.get("travel") == "cannon" and k in CANNON:
+        return CANNON[k]
+    return NATRO.get(k)
 
 
 def exists(name, slot=0):
@@ -37,16 +53,7 @@ def exists(name, slot=0):
 
 
 def available():
-    recorded = {p.stem.replace("_", " ") for p in PATHS_DIR.rglob("*.json")}
-    return sorted(recorded | {n.replace("_", " ") for n in NATRO})
-
-
-def save(name, events, slot=0):
-    folder = PATHS_DIR / f"slot{slot}" if slot else PATHS_DIR
-    folder.mkdir(parents=True, exist_ok=True)
-    f = folder / f"{_slug(name)}.json"
-    f.write_text(json.dumps({"name": name, "events": events}, indent=1), encoding="utf-8")
-    return f
+    return sorted(n for n in NATRO if not n.startswith(("quest_", "booster_")))
 
 
 def play(name, cfg):
@@ -54,10 +61,10 @@ def play(name, cfg):
     try:
         if f.exists():
             _play_recorded(name, f)
-        elif builtin(name) is not None:
-            _play_builtin(name, builtin(name), cfg)
+        elif builtin(name, cfg) is not None:
+            _play_builtin(name, builtin(name, cfg), cfg)
         else:
-            raise FileNotFoundError(f"No route for '{name}'. Record one with the Record button.")
+            raise FileNotFoundError(f"No route for '{name}'.")
     finally:
         control.release_all()
 
@@ -71,17 +78,58 @@ def _play_recorded(name, f):
         (control.key_down if action == "down" else control.key_up)(key)
 
 
+def go_to_ramp(cfg):
+    tile = 4 / cfg["move_speed"]
+    control.hold("w", 5 * tile)
+    control.hold("d", (9.2 * cfg["hive_slot"] - 4) * tile)
+
+
+def go_to_cannon(game, cfg):
+    """From the ramp: hop up and walk right until the red cannon prompt shows (Natro's nm_gotoCannon)."""
+    from .actions import reset_character
+    tile = 4 / cfg["move_speed"]
+    for attempt in range(3):
+        control.key_down("space")
+        control.key_down("d")
+        control.sleep(0.1)
+        control.key_up("space")
+        control.sleep(2 * tile)
+        control.key_down("w")
+        control.sleep(1.5 * tile)
+        control.key_up("w")
+        found = False
+        end = time.monotonic() + 20
+        while time.monotonic() < end:
+            if vision.cannon_visible(game):
+                found = True
+                break
+            control.sleep(0.02)
+        control.release_all()
+        if found:
+            for _ in range(9):                      # make sure we didn't run past it
+                control.sleep(0.5)
+                if vision.cannon_visible(game):
+                    return
+                control.hold("a", 1.5 * tile)
+        control.log("Missed the cannon - trying again")
+        reset_character(game, cfg)
+        go_to_ramp(cfg)
+    raise RuntimeError("Couldn't find the red cannon. Turn the cannon off in the Travel settings.")
+
+
 def _play_builtin(name, ops, cfg):
+    from .window import Game
     slot = cfg["hive_slot"]
     if not 1 <= slot <= 6:
         raise ValueError("Set your hive slot (1-6) so the built-in routes know where you start.")
     tile = 4 / cfg["move_speed"]  # Natro: 1 tile = 4 studs, move speed is studs per second
-    control.log(f"Walking to {name.replace('_', ' ')}")
+    control.log(f"Going to {name.replace('_', ' ')}" + (" by cannon" if ["cannon"] in ops else ""))
     for op in ops:
         kind = op[0]
         if kind == "ramp":           # from your hive over to the ramp (Natro's nm_gotoRamp)
-            control.hold("w", 5 * tile)
-            control.hold("d", (9.2 * slot - 4) * tile)
+            go_to_ramp(cfg)
+        elif kind == "cannon":
+            go_to_cannon(Game(), cfg)
         elif kind == "walk":
             control.hold(tuple(op[2]), op[1] * tile)
         elif kind == "wait_tiles":   # keep walking with the keys already held

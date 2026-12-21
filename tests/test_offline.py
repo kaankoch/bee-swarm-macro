@@ -4,7 +4,8 @@ import unittest
 import cv2
 import numpy as np
 
-from bssmacro import actions, align, field, mobs, paths, patterns, quests, tokens
+from bssmacro import actions, align, field, gather, mobs, paths, quests, tokens
+from bssmacro.natro_patterns import PATTERNS
 from bssmacro.config import DEFAULTS
 
 MOBS = DEFAULTS["quests"]["mob_fields"].keys()
@@ -19,9 +20,51 @@ class Backpack(unittest.TestCase):
 
 
 class Patterns(unittest.TestCase):
-    def test_patterns_come_back_to_start(self):
-        for name in patterns.NAMES:
-            self.assertEqual(patterns.net_offset(patterns.get(name, 1.7)), (0, 0), name)
+    def test_all_natro_patterns_run(self):
+        self.assertEqual(len(PATTERNS), 12)
+        for name in PATTERNS:
+            ops = gather.build(name, 1, 3, gather.key_map("Lower Right"))
+            self.assertTrue(ops, name)
+            self.assertFalse([o for o in ops if str(o[1]).startswith("@")], name)
+
+    def test_key_map_points_at_corner(self):
+        self.assertEqual(gather.key_map("Upper Left")["@TCFBKey"], "w")
+        self.assertEqual(gather.key_map("Lower Right")["@TCLRKey"], "d")
+
+    def test_field_defaults_from_natro(self):
+        fs = field.settings("sunflower", {"fields": {}})
+        self.assertEqual((fs["pattern"], fs["width"]), ("CornerXSnake", 4))
+        fs = field.settings("clover", {"fields": {"clover": {"pattern": "Lines"}}})
+        self.assertEqual(fs["pattern"], "Lines")
+
+    def test_dead_reckoning(self):
+        self.assertEqual(gather.velocity(["w"]), (0, 1))
+        vx, vy = gather.velocity(["w", "d"])
+        self.assertAlmostEqual(vx, vy)
+        self.assertEqual(gather.keys_for(-1, 0), ["a"])
+
+
+class QuestDatabase(unittest.TestCase):
+    def test_title_match_uses_natro_list(self):
+        lines = ["Between The Bamboo", "Collect 10,000 Blue Pollen 10,000/10,000",
+                 "Collect 50,000 Pollen from the Bamboo Field 1,200/50,000"]
+        title = quests.match_title(lines, "black_bear")
+        self.assertEqual(title, "Between The Bamboo")
+        t = quests.from_database("black_bear", title, quests.parse_quest(lines, MOBS))
+        self.assertEqual([(x.kind, x.target, x.done) for x in t],
+                         [("color", "blue", True), ("field", "bamboo", False)])
+
+    def test_token_task(self):
+        t = quests.parse_quest(["Collect 5 Haste Tokens 0/5"], MOBS)
+        self.assertEqual((t[0].kind, t[0].target), ("token", "haste"))
+
+
+class Travel(unittest.TestCase):
+    def test_cannon_routes_and_zones(self):
+        self.assertIn(["cannon"], paths.CANNON["pine tree"])
+        self.assertFalse(paths.unlocked("pepper", {"bees": 20}))
+        self.assertTrue(paths.unlocked("rose", {"bees": 15}))
+        self.assertEqual(paths.builtin("sunflower", {"travel": "cannon"}), paths.NATRO["sunflower"])
 
 
 class Quests(unittest.TestCase):

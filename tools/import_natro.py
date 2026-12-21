@@ -1,40 +1,47 @@
-"""Developer tool: convert Natro Macro's walking routes (GPL-3.0) into bssmacro/natro_routes.json.
+"""Developer tool: import game knowledge from Natro Macro (GPL-3.0) into bssmacro/.
 
     python tools/import_natro.py <path to NatroMacro checkout>
 
-Only the walking version of each route is kept (cannon routes need Natro's cannon detection).
+Writes:
+  bssmacro/natro_routes.json    walking + cannon routes to every field, quest giver and booster
+  bssmacro/natro_patterns.py    Natro's 12 gather patterns, translated to Python
+  bssmacro/natro_fields.json    Natro's recommended pattern/size/width/spot for each field
+  bssmacro/natro_quests.json    what every Black/Polar/Bucko/Riley quest asks for
+  bssmacro/assets/*.png         images Natro uses to spot the red cannon and the Supreme Saturator
 Distances stay in Natro's "tiles" (1 tile = 4 studs); the app turns them into seconds
 using your move speed.
 """
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "bssmacro" / "natro_routes.json"
+PKG = Path(__file__).resolve().parent.parent / "bssmacro"
 
 KEYS = {"FwdKey": "w", "BackKey": "s", "LeftKey": "a", "RightKey": "d",
         "RotLeft": ",", "RotRight": ".", "RotUp": "pageup", "RotDown": "pagedown",
-        "ZoomIn": "i", "ZoomOut": "o", "SC_Space": "space", "SC_E": "e",
+        "ZoomIn": "i", "ZoomOut": "o", "SC_Space": "space", "SC_E": "e", "SC_1": "1",
         "space": "space", "e": "e"}
+PATTERN_KEYS = {"TCFBKey", "AFCFBKey", "TCLRKey", "AFCLRKey"}
 
 FIELD_NAMES = {"blueflower": "blue flower", "mountaintop": "mountain top", "pinetree": "pine tree"}
 QUEST_NAMES = {"black": "black_bear", "brown": "brown_bear", "polar": "polar_bear",
                "bucko": "bucko_bee", "riley": "riley_bee", "honey": "honey_bee"}
-
-
 _KEYS_LOWER = {k.lower(): v for k, v in KEYS.items()}
 
 
-def key(name):
+def key(name, pattern=False):
+    if pattern and name.strip() in PATTERN_KEYS:
+        return "@" + name.strip()          # filled in at run time (depends on your field spot)
     name = name.strip().lower()
     if name not in _KEYS_LOWER:
         raise ValueError(f"unknown key {name!r}")
     return _KEYS_LOWER[name]
 
 
-def split_statements(line):
-    """'send(x), sleep(100)' -> ['send(x)', 'sleep(100)'] (commas inside quotes/brackets kept)."""
+def split_top(line, sep=","):
+    """Split on sep outside quotes/brackets."""
     out, cur, depth, quoted = [], "", 0, False
     for ch in line:
         if ch == '"':
@@ -43,7 +50,7 @@ def split_statements(line):
             depth += 1
         elif not quoted and ch == ")":
             depth -= 1
-        if ch == "," and depth == 0 and not quoted:
+        if ch == sep and depth == 0 and not quoted:
             out.append(cur.strip())
             cur = ""
         else:
@@ -52,16 +59,16 @@ def split_statements(line):
     return [x for x in out if x]
 
 
-def parse_send(args):
+def parse_send(args, pattern=False):
     parts = []
     for s, ident in re.findall(r'"([^"]*)"|(\w+)', args):
         parts.append(s if ident == "" else "\x00" + ident + "\x00")
     text = "".join(parts)
     ops = []
-    for body in re.findall(r"\{([^}]*)\}", text):
+    for body in re.findall(r"\{([^{}]*)\}", text):
         body = body.strip()
         m = re.match(r"\x00(\w+)\x00\s*(.*)$", body) or re.match(r"(\w+)\s*(.*)$", body)
-        k, rest = key(m.group(1)), m.group(2).strip()
+        k, rest = key(m.group(1), pattern), m.group(2).strip()
         if rest in ("down", "up"):
             ops.append([rest, k])
         elif rest.isdigit():
@@ -73,16 +80,17 @@ def parse_send(args):
     return ops
 
 
-def parse_line(line):
-    parts = split_statements(line)
+# ---------------- routes ----------------
+def parse_route_line(line):
+    parts = split_top(line)
     if len(parts) > 1:
-        return [op for p in parts for op in parse_line(p)]
+        return [op for p in parts for op in parse_route_line(p)]
     if m := re.match(r"(send|sendinput)\((.*)\)$", line, re.I):
         line = f"{m.group(1)} {m.group(2)}"
-    if m := re.match(r"nm_gotoramp\(\)$", line, re.I):
+    if re.match(r"nm_gotoramp\(\)$", line, re.I):
         return [["ramp"]]
-    if re.match(r"nm_gotocannon", line, re.I):
-        raise ValueError("cannon step in walking route")
+    if re.match(r"nm_gotocannon\(\)$", line, re.I):
+        return [["cannon"]]
     if m := re.match(r"nm_Walk\(([\d.]+)\s*,\s*(\w+)\s*(?:,\s*(\w+))?\)$", line):
         keys = [key(m.group(2))] + ([key(m.group(3))] if m.group(3) else [])
         return [["walk", float(m.group(1)), keys]]
@@ -95,14 +103,15 @@ def parse_line(line):
     raise ValueError(f"can't read line {line!r}")
 
 
-def convert(text):
+def convert_route(text, method):
+    """method 'walk' or 'cannon': which branch of `if (MoveMethod = ...)` to keep."""
     ops, stack, pending, last_popped = [], [], None, None
-    for raw in text.replace("﻿", "").splitlines():
+    for raw in text.replace("\ufeff", "").splitlines():
         line = re.sub(r"\s;.*$|^;.*$", "", raw).strip()
         if not line:
             continue
         if m := re.match(r'if\s*\(MoveMethod\s*=\s*"(\w+)"\)\s*(\{)?$', line, re.I):
-            pending = m.group(1).lower() == "walk"
+            pending = m.group(1).lower() == method
             if m.group(2):
                 stack.append(pending)
             continue
@@ -122,21 +131,129 @@ def convert(text):
             pending = not last_popped
             continue
         if all(stack):
-            ops += parse_line(line)
+            ops += parse_route_line(line)
     return ops
 
 
+def routes(src):
+    out = {"walk": {}, "cannon": {}}
+    groups = [("gtf", lambda s: FIELD_NAMES.get(s, s)),
+              ("gtq", lambda s: "quest_" + QUEST_NAMES.get(s, s)),
+              ("gtb", lambda s: "booster_" + s)]
+    for prefix, name in groups:
+        for f in sorted((src / "paths").glob(f"{prefix}-*.ahk")):
+            text = f.read_text(encoding="utf-8-sig")
+            n = name(f.stem[len(prefix) + 1:])
+            out["walk"][n] = convert_route(text, "walk")
+            if re.search(r"MoveMethod", text):
+                out["cannon"][n] = convert_route(text, "cannon")
+    return out
+
+
+# ---------------- patterns ----------------
+def py_expr(e):
+    e = re.sub(r"\bsqrt\(", "math.sqrt(", e, flags=re.I)
+    e = re.sub(r"\bMod\(", "math.fmod(", e)
+    e = re.sub(r"\bRound\(", "round(", e, flags=re.I)
+    e = re.sub(r"\bFloor\(", "math.floor(", e, flags=re.I)
+    e = re.sub(r"\bCeil\(", "math.ceil(", e, flags=re.I)
+    e = re.sub(r"\bMax\(", "max(", e)
+    e = re.sub(r"\bMin\(", "min(", e)
+    return e
+
+
+def convert_pattern(name, text):
+    lines = [f"def {name}(size, reps, facingcorner, out):"]
+    depth = 1
+    pad = lambda: "    " * depth  # noqa: E731
+    for raw in text.replace("\ufeff", "").splitlines():
+        line = re.sub(r"\s*;.*$", "", raw).strip()
+        if not line:
+            continue
+        while line.startswith("}"):
+            depth -= 1
+            line = line[1:].strip()
+            if re.match(r"else\s*\{$", line):
+                lines.append(pad() + "else:")
+                depth += 1
+                line = ""
+        if not line:
+            continue
+        if m := re.match(r"loop\s+(.+?)\s*\{$", line, re.I):
+            lines.append(pad() + f"for A_Index in range(1, int({py_expr(m.group(1))}) + 1):")
+            depth += 1
+        elif m := re.match(r"if\s*\((.*)\)\s*\{$", line, re.I):
+            lines.append(pad() + f"if {py_expr(m.group(1))}:")
+            depth += 1
+        elif m := re.match(r"(\w+)\s*:=\s*(.+)$", line):
+            lines.append(pad() + f"{m.group(1)} = {py_expr(m.group(2))}")
+        elif m := re.match(r"Walk\((.*)\)$", line):
+            lines.append(pad() + f"out.append(('walk', {py_expr(split_top(m.group(1))[0])}))")
+        elif m := re.match(r"(?:HyperSleep|Sleep)\s*\(?\s*(\d+)\s*\)?$", line, re.I):
+            lines.append(pad() + f"out.append(('sleep', {int(m.group(1)) / 1000}))")
+        elif m := re.match(r"(?:send|sendinput)\s*\(?\s*(.*?)\)?$", line, re.I):
+            for op in parse_send(m.group(1), pattern=True):
+                lines.append(pad() + f"out.append({tuple(op)!r})")
+        else:
+            raise ValueError(f"{name}: can't read {line!r}")
+    lines.append("    return out")
+    return "\n".join(lines)
+
+
+def patterns(src):
+    names, funcs = [], []
+    for f in sorted((src / "patterns").glob("*.ahk")):
+        fn = re.sub(r"\W", "_", f.stem)
+        funcs.append(convert_pattern(fn, f.read_text(encoding="utf-8-sig")))
+        names.append((f.stem, fn))
+    body = "\n\n\n".join(funcs)
+    table = ",\n".join(f"    {n!r}: {fn}" for n, fn in names)
+    return ('"""Natro Macro\'s gather patterns (GPL-3.0), translated by tools/import_natro.py.\n'
+            "Do not edit by hand. Each returns a list of ('down'|'up', key), ('walk', tiles),\n"
+            "('sleep', seconds) or ('tap', key, times). Keys starting with @ depend on your spot.\"\"\"\n"
+            "import math  # noqa: F401\n\n\n" + body + "\n\n\nPATTERNS = {\n" + table + ",\n}\n")
+
+
+# ---------------- field defaults + quests ----------------
+def field_defaults(src):
+    text = (src / "submacros" / "natro_macro.ahk").read_text(encoding="utf-8-sig")
+    out = {}
+    for m in re.finditer(r'FieldDefault\["([^"]+)"\]\s*:=\s*Map\((.*?)\)\s*\n', text, re.S):
+        items = re.findall(r'"(\w+)",\s*("?[^",\n]*"?)', m.group(2))
+        d = {}
+        for k, v in items:
+            v = v.strip()
+            d[k] = v.strip('"') if v.startswith('"') else float(v) if "." in v else int(v)
+        out[m.group(1).lower()] = d
+    return out
+
+
+def quests(src):
+    text = (src / "submacros" / "natro_macro.ahk").read_text(encoding="utf-8-sig")
+    out = {}
+    for bear, giver in (("PolarBear", "polar_bear"), ("BlackBear", "black_bear"),
+                        ("BuckoBee", "bucko_bee"), ("RileyBee", "riley_bee")):
+        start = text.index(f"{bear} := Map(")
+        end = text.index("\n)", start)
+        block = text[start:end]
+        qs = {}
+        for name, steps in re.findall(r'"([^"]+)",\s*\[(\[.*?\])\]', block, re.S):
+            qs[name] = [[int(n), a, w] for n, a, w in re.findall(r'\[(\d+),\s*"(\w+)",\s*"([^"]+)"\]', steps)]
+        out[giver] = qs
+    return out
+
+
 def main():
-    src = Path(sys.argv[1]) / "paths"
-    routes = {}
-    for f in sorted(src.glob("gtf-*.ahk")):
-        slug = f.stem[4:]
-        routes[FIELD_NAMES.get(slug, slug)] = convert(f.read_text(encoding="utf-8-sig"))
-    for f in sorted(src.glob("gtq-*.ahk")):
-        slug = f.stem[4:]
-        routes["quest_" + QUEST_NAMES.get(slug, slug)] = convert(f.read_text(encoding="utf-8-sig"))
-    OUT.write_text(json.dumps(routes, indent=1), encoding="utf-8")
-    print(f"Wrote {len(routes)} routes to {OUT}")
+    src = Path(sys.argv[1])
+    r = routes(src)
+    (PKG / "natro_routes.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
+    (PKG / "natro_patterns.py").write_text(patterns(src), encoding="utf-8")
+    (PKG / "natro_fields.json").write_text(json.dumps(field_defaults(src), indent=1), encoding="utf-8")
+    (PKG / "natro_quests.json").write_text(json.dumps(quests(src), indent=1), encoding="utf-8")
+    (PKG / "assets").mkdir(exist_ok=True)
+    for f in ("general/redcannon.png", "fdc/saturator.png", "fdc/saturatorWS.png"):
+        shutil.copy(src / "nm_image_assets" / f, PKG / "assets" / Path(f).name)
+    print(f"routes: {len(r['walk'])} walk, {len(r['cannon'])} cannon")
 
 
 if __name__ == "__main__":

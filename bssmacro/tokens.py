@@ -81,12 +81,12 @@ class TokenHunter:
         self.show = show if t.get("show_boxes", True) else None   # callback that draws boxes
         self.scale = t["search_scale"]
         self.threshold = t["threshold"]
-        self.max_moves = t["max_moves"]
         names = ordered(cfg)
-        skip = set(t["skip"])
-        self.rank = {n: i for i, n in enumerate(n for n in names if n not in skip)}
+        quest = [n for n in cfg.get("_quest_tokens") or [] if n in names]   # a quest needs these: first
+        skip = set(t["skip"]) - set(quest)
+        order = quest + [n for n in names if n not in skip and n not in quest]
+        self.rank = {n: i for i, n in enumerate(order)}
         self.templates = load_templates(names, self.scale)
-        self.step_scale = t["move_scale"] * 28 / cfg["move_speed"]
 
     def _look(self, game):
         region = self.cfg["regions"]["ground"]
@@ -109,47 +109,25 @@ class TokenHunter:
             boxes.append((cx - hw, cy - hh, cx + hw, cy + hh, h[0], kind))
         self.show(boxes)
 
-    def hunt(self, game):
-        """Walk onto wanted tokens nearby. Returns (x, y) seconds walked, so the
-        caller can walk back to where it was."""
-        ox = oy = 0.0
-        if not self.templates:
-            return ox, oy
+    def best(self, game):
+        """Look once: box every token on screen and return the one to grab as
+        (name, dx, dy) - its offset from your character as fractions of the window,
+        dy > 0 meaning ahead of you - or None."""
         px, py = self.cfg["points"]["player"]
-        for _ in range(self.max_moves):
-            img, region = self._look(game)
-            x1, y1, x2, y2 = region
-            h, w = img.shape[:2]
-            hits = find(img, self.templates, self.threshold)
+        img, region = self._look(game)
+        x1, y1, x2, y2 = region
+        h, w = img.shape[:2]
+        hits = find(img, self.templates, self.threshold)
 
-            def frac(hit):  # token position as a fraction of the whole game window
-                return x1 + hit[1] / w * (x2 - x1), y1 + hit[2] / h * (y2 - y1)
+        def frac(hit):  # token position as a fraction of the whole game window
+            return x1 + hit[1] / w * (x2 - x1), y1 + hit[2] / h * (y2 - y1)
 
-            best = pick(hits, self.rank, (px, py), frac)
-            self._draw(game, hits, best, region)
-            if not best:
-                break
-            tx, ty = frac(best)
-            dx, dy = tx - px, py - ty     # dy > 0 means the token is ahead of you
-            if abs(dx) < 0.025 and abs(dy) < 0.025:
-                break
-            keys = []
-            if dy > 0.025:
-                keys.append("w")
-            elif dy < -0.025:
-                keys.append("s")
-            if dx > 0.025:
-                keys.append("d")
-            elif dx < -0.025:
-                keys.append("a")
-            sec = max(0.1, min(1.0, (dx * dx + dy * dy) ** 0.5 * self.step_scale))
-            control.log(f"Token AI: going for {best[0]}")
-            control.hold(tuple(keys), sec)
-            ox += sec * (("d" in keys) - ("a" in keys))
-            oy += sec * (("w" in keys) - ("s" in keys))
-        if self.show:
-            self.show([])
-        return ox, oy
+        target = pick(hits, self.rank, (px, py), frac)
+        self._draw(game, hits, target, region)
+        if not target:
+            return None
+        tx, ty = frac(target)
+        return target[0], tx - px, py - ty
 
 
 def walk_back(ox, oy):

@@ -14,6 +14,7 @@ class StopMacro(Exception):
 
 _stop = threading.Event()
 _held = set()
+_mouse_held = False
 _logger = print
 
 
@@ -66,9 +67,44 @@ def key_up(key):
 
 
 def release_all():
+    global _mouse_held
     for key in list(_held):
         pydirectinput.keyUp(key)
     _held.clear()
+    if _mouse_held:
+        pydirectinput.mouseUp()
+        _mouse_held = False
+
+
+def held():
+    return set(_held)
+
+
+def set_keys(keys):
+    """Switch to holding exactly `keys`, pressing new ones before letting go of old ones,
+    so there is never a moment where you stand still."""
+    keys = set(keys)
+    for k in keys - _held:
+        key_down(k)
+    for k in list(_held - keys):
+        key_up(k)
+
+
+def tool_down(x, y):
+    """Hold the left mouse button (MB1) over the game so your collector keeps swinging."""
+    global _mouse_held
+    check()
+    pydirectinput.moveTo(int(x), int(y))
+    if not _mouse_held:
+        pydirectinput.mouseDown()
+        _mouse_held = True
+
+
+def tool_up():
+    global _mouse_held
+    if _mouse_held:
+        pydirectinput.mouseUp()
+        _mouse_held = False
 
 
 def tap(key, times=1, gap=0.1):

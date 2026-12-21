@@ -67,6 +67,8 @@ def kill_run(game, cfg, field):
     actions.reset_character(game, cfg)
     paths.play(field, cfg)
     tile = 4 / cfg["move_speed"]
+    x, y, w, h = game.rect
+    control.tool_down(x + min(350, w * 0.3), y + min(100, h * 0.15))   # swing your collector too
     end = time.monotonic() + fight
     # keep moving in a small square so you dodge while your bees fight
     while time.monotonic() < end:

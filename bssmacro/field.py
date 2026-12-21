@@ -7,9 +7,13 @@ Sprinkler layouts are ported from Natro Macro (GPL-3.0).
 """
 import json
 import math
+from pathlib import Path
 
 from . import control, ocr, paths
-from .gamedata import FIELD_SIZE, SPOTS, SPRINKLERS
+from .gamedata import FIELD_SIZE, SPRINKLERS
+
+NATRO_FIELDS = json.loads((Path(__file__).parent / "natro_fields.json").read_text(encoding="utf-8"))
+SIZES = {"XS": 0.25, "S": 0.5, "M": 1, "L": 1.5, "XL": 2}
 
 _VEC = {"Upper": (0, 1), "Lower": (0, -1), "Left": (-1, 0), "Right": (1, 0)}
 
@@ -23,7 +27,7 @@ def route_turns(name, cfg):
             if action == "down" and key in ".,":
                 turns += 1 if key == "." else -1
     else:
-        for op in paths.builtin(name) or []:
+        for op in paths.builtin(name, cfg) or []:
             if op[0] == "tap" and op[1] in ".,":
                 turns += op[2] if op[1] == "." else -op[2]
     return turns % 8
@@ -51,6 +55,35 @@ def hive_spot_to_camera(spot, turns):
     ry = x * math.sin(a) + y * math.cos(a)
     snap = lambda v: 0 if abs(v) < 0.38 else (1 if v > 0 else -1)  # noqa: E731
     return vector_spot(snap(rx), snap(ry))
+
+
+def hive_spot_from_camera(spot, turns):
+    return hive_spot_to_camera(spot, -turns)
+
+
+def natro_default(field):
+    """Natro's tuned settings for a field: pattern, size, width, spot (as seen from the hive)."""
+    d = NATRO_FIELDS.get(field, {})
+    turns = route_turns(field, {"hive_slot": 1})
+    return {
+        "pattern": d.get("pattern", "Snake"),
+        "size": d.get("size", "M"),
+        "width": int(d.get("width", 3)),
+        "spot": hive_spot_from_camera(d.get("sprinkler", "Center"), turns),
+        "distance": int(d.get("distance", 8)),
+        "invert_fb": bool(d.get("invertFB", 0)),
+        "invert_lr": bool(d.get("invertLR", 0)),
+        "natro_spot": d.get("sprinkler", "Center"),
+    }
+
+
+def settings(field, cfg):
+    """Natro's defaults for this field, with anything you changed in the app on top."""
+    s = natro_default(field)
+    if field in cfg.get("spots", {}):            # spot picked in an older version
+        s["spot"] = cfg["spots"][field]
+    s.update(cfg["fields"].get(field, {}))
+    return s
 
 
 def _secs(ms_at_18, cfg):
@@ -157,13 +190,20 @@ def apply_view(cfg):
     control.tap("o", int(cam["zoom_out"]), 0.05)
 
 
-def arrive(game, cfg, field, route):
-    """Everything after the route ends: spot, sprinklers, camera."""
-    spot = cfg["spots"].get(field, "Center")
+def arrive(game, cfg, field, route, sprinklers=True):
+    """Everything after the route ends: walk to your spot, sprinklers, camera.
+    Returns the field settings and the spot as seen by the camera now."""
+    fs = settings(field, cfg)
     turns = route_turns(route, cfg)
-    cam_spot = hive_spot_to_camera(spot, turns)
-    if spot != "Center":
-        control.log(f"Going to the {spot.lower()} of {field}")
-    go_to_spot(field, cam_spot, cfg["spot_distance"], cfg)
-    Sprinklers(game, cfg).place(cam_spot)
+    cam_spot = hive_spot_to_camera(fs["spot"], turns)
+    # Natro's pattern direction only fits its own default spot; otherwise aim at our corner
+    if cam_spot != fs["natro_spot"]:
+        fs["invert_fb"] = fs["invert_lr"] = None
+    fs["size"] = SIZES.get(fs["size"], fs["size"])
+    if fs["spot"] != "Center":
+        control.log(f"Going to the {fs['spot'].lower()} of {field}")
+    go_to_spot(field, cam_spot, fs["distance"], cfg)
+    if sprinklers:
+        Sprinklers(game, cfg).place(cam_spot)
     apply_view(cfg)
+    return fs, cam_spot

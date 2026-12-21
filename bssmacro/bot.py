@@ -1,56 +1,88 @@
 """The main loop:
-quests -> hunt any mobs that are back -> walk to field -> spot, sprinklers, camera ->
-gather + grab tokens -> make honey -> repeat."""
+quests -> boosters -> mobs that are back -> walk/cannon to the field -> spot, sprinklers,
+camera -> gather (pattern + tokens, back to the start spot every loop) -> make honey -> repeat.
+
+If you die while gathering (not a reset we did), it respawns, goes back to the same
+field and carries on with the time that was left.
+"""
 import time
 
-from . import actions, control, field, mobs, paths, patterns, quests
-from .tokens import TokenHunter, walk_back
+from . import actions, control, field, mobs, paths, quests
+from .gather import Died, Gatherer
 from .window import Game
 
 
-def gather(game, cfg, name, hunter):
-    steps = patterns.get(cfg["pattern"], cfg["pattern_size"])
-    limit = time.monotonic() + cfg["gather_minutes"] * 60
-    next_check = time.monotonic() + cfg["backpack_check_seconds"]
-    control.log(f"Gathering in {name} ({cfg['pattern']} pattern)")
-    while time.monotonic() < limit:
-        for keys, tiles in steps:
-            control.hold(keys, patterns.seconds(tiles, cfg))
-            if hunter:
-                ox, oy = hunter.hunt(game)
-                walk_back(ox, oy)
-        if time.monotonic() >= next_check:
-            next_check = time.monotonic() + cfg["backpack_check_seconds"]
-            pct = actions.backpack_percent(game, cfg)
-            if pct is not None and pct >= cfg["convert_at_percent"]:
-                control.log(f"Backpack {pct:.0f}% full")
-                return
+def lowest_graphics(game):
+    """Shift+F10 lowers Roblox graphics one step; 10 presses = lowest."""
+    game.focus()
+    control.key_down("shift")
+    try:
+        control.tap("f10", 10, 0.05)
+    finally:
+        control.key_up("shift")
+    control.log("Graphics set to lowest")
+
+
+def gather_field(game, cfg, name, minutes):
+    """Go to a field and gather there for up to `minutes`, coming back after deaths."""
+    end = time.monotonic() + minutes * 60
+    realign = cfg["realign_minutes"] * 60
+    first = True
+    while time.monotonic() < end:
+        actions.reset_character(game, cfg)
+        paths.play(name, cfg)
+        fs, cam_spot = field.arrive(game, cfg, name, name, sprinklers=first or cfg["sprinkler_every_trip"])
+        first = False
+        left = (end - time.monotonic()) / 60
+        chunk = min(left, realign / 60) if realign else left
+        try:
+            result = Gatherer(game, cfg, fs, cam_spot).run(chunk, cfg["convert_at_percent"])
+        except Died:
+            control.release_all()
+            control.log("You died - going back to keep gathering")
+            control.sleep(cfg["reset_wait_seconds"])
+            continue
+        if result == "full":
+            return
+        if time.monotonic() < end:
+            control.log("Re-lining up at the start spot")
     control.log("Gather time is up")
 
 
-def go_to_field(game, cfg, name):
-    actions.reset_character(game, cfg)
-    paths.play(name, cfg)
-    field.arrive(game, cfg, name, name)
-
-
 def check_quests(game, cfg):
-    """Returns (field to gather in, mobs the quest needs)."""
+    """Returns (field to gather in, mobs the quest needs, boosters, quest tokens)."""
     if not cfg["quests"]["enabled"]:
-        return cfg["field"], []
+        return cfg["field"], [], [], []
     tasks = quests.read_quest(game, cfg)
     if not tasks:
         control.log("Couldn't read the quest log - gathering in your normal field")
-        return cfg["field"], []
+        return cfg["field"], [], [], []
     if quests.all_done(tasks):
         quests.turn_in(game, cfg)
         tasks = quests.read_quest(game, cfg)
-    need_mobs = [t.target for t in tasks if t.kind == "mob" and not t.done]
-    gather_tasks = [t for t in tasks if t.kind != "mob"]
-    name = quests.next_field(gather_tasks, cfg["quests"])
-    if name is None:
-        name = cfg["field"]
-    return name, need_mobs
+    open_tasks = [t for t in tasks if not t.done]
+    need_mobs = [t.target for t in open_tasks if t.kind == "mob"]
+    boosters = [t.target for t in open_tasks if t.kind == "booster"]
+    want_tokens = [t.target for t in open_tasks if t.kind == "token"]
+    for t in open_tasks:
+        if t.kind == "other":
+            control.log(f"Skipping a task the macro can't do: {t.text[:50]}")
+    name = quests.next_field([t for t in tasks if t.kind in ("field", "color", "pollen")], cfg["quests"])
+    if name and not paths.unlocked(name, cfg):
+        control.log(f"Quest wants {name}, but you need {paths.ZONE_BEES[name]} bees for it")
+        name = None
+    return name or cfg["field"], need_mobs, boosters, want_tokens
+
+
+def use_booster(game, cfg, which):
+    route = f"booster_{which}"
+    if not paths.exists(route):
+        return
+    control.log(f"Using the {which} field booster for the quest")
+    actions.reset_character(game, cfg)
+    paths.play(route, cfg)
+    control.tap("e")
+    control.sleep(2)
 
 
 def hunt_mobs(game, cfg, need):
@@ -59,21 +91,32 @@ def hunt_mobs(game, cfg, need):
         if where:
             mobs.kill_run(game, cfg, where)
         elif mob in need:
-            wait = min(mobs.time_left(mob, f, cfg) for f in mobs.MOBS[mob]["fields"])
-            control.log(f"Quest needs {mob}s - next one is back in {wait / 60:.0f} min")
+            ready = [mobs.time_left(mob, f, cfg) for f in mobs.MOBS[mob]["fields"] if paths.unlocked(f, cfg)]
+            if ready:
+                control.log(f"Quest needs {mob}s - next one is back in {min(ready) / 60:.0f} min")
+            else:
+                control.log(f"Quest needs {mob}s, but their fields aren't unlocked yet")
 
 
 def run(cfg, show_tokens=None):
     game = Game()
     game.focus()
-    hunter = TokenHunter(cfg, show_tokens) if cfg["tokens"]["enabled"] else None
+    cfg["_show_tokens"] = show_tokens
+    if cfg["lowest_graphics"]:
+        lowest_graphics(game)
     control.log("Macro started (press F3 to stop)")
-    while True:
-        name, need = check_quests(game, cfg)
-        hunt_mobs(game, cfg, need)
-        if not paths.exists(name, cfg["hive_slot"]):
-            control.log(f"No route for '{name}', using '{cfg['field']}' instead")
-            name = cfg["field"]
-        go_to_field(game, cfg, name)
-        gather(game, cfg, name, hunter)
-        actions.convert(game, cfg)
+    try:
+        while True:
+            name, need, boosters, want_tokens = check_quests(game, cfg)
+            cfg["_quest_tokens"] = want_tokens
+            for b in boosters:
+                use_booster(game, cfg, b)
+            hunt_mobs(game, cfg, need)
+            if not paths.exists(name, cfg["hive_slot"]) or not paths.unlocked(name, cfg):
+                control.log(f"Can't go to '{name}', using '{cfg['field']}' instead")
+                name = cfg["field"]
+            gather_field(game, cfg, name, cfg["gather_minutes"])
+            actions.convert(game, cfg)
+    finally:
+        cfg.pop("_show_tokens", None)
+        cfg.pop("_quest_tokens", None)

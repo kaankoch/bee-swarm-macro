@@ -46,4 +46,7 @@ FIGHT_SECONDS = {"ladybug": 12, "rhino beetle": 15, "spider": 30, "mantis": 25,
 # Token names the app suggests (you still add a picture of each one)
 COMMON_TOKENS = ["haste", "precision", "inspire", "melody", "focus", "bomb", "bomb+",
                  "blue boost", "red boost", "baby love", "honey", "treat", "ticket",
-                 "pollen haze", "glitter", "token link", "scratch", "festive blessing"]
+                 "pollen haze", "glitter", "token link", "scratch", "festive blessing",
+                 # item tokens that quests sometimes ask for
+                 "blueberry", "strawberry", "sunflower seed", "pineapple", "royal jelly",
+                 "gumdrops", "glue", "oil", "enzymes", "red extract", "blue extract"]

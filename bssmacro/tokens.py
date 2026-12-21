@@ -20,6 +20,10 @@ def available_tokens():
     return sorted(names)
 
 
+def picture_files(name):
+    return [p for p in TOKENS_DIR.glob("*.png") if re.sub(r"_\d+$", "", p.stem) == name]
+
+
 def ordered(cfg):
     """All tokens you have pictures for, in your priority order."""
     have = available_tokens()

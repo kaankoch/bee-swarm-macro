@@ -59,6 +59,19 @@ class QuestDatabase(unittest.TestCase):
         self.assertEqual((t[0].kind, t[0].target), ("token", "haste"))
 
 
+class Vision(unittest.TestCase):
+    def test_masked_match_ignores_see_through_pixels(self):
+        from bssmacro import vision
+        rng = np.random.default_rng(0)
+        for name, var in (("redcannon.png", 2), ("died.png", 50)):
+            tpl, mask = vision._img(name)
+            hay = rng.integers(0, 255, (125, 400, 3)).astype(np.uint8)
+            h, w = tpl.shape[:2]
+            hay[30:30 + h, 90:90 + w][mask] = tpl[mask]
+            self.assertEqual(vision.find(hay, name, var), (90 + w // 2, 30 + h // 2), name)
+            self.assertIsNone(vision.find(np.full((125, 400, 3), 100, np.uint8), name, var), name)
+
+
 class Travel(unittest.TestCase):
     def test_cannon_routes_and_zones(self):
         self.assertIn(["cannon"], paths.CANNON["pine tree"])

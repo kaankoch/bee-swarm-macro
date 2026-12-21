@@ -5,7 +5,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
-from tkinter import simpledialog, ttk
+from tkinter import messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 import cv2
@@ -324,6 +324,7 @@ class App:
         ttk.Button(side, text="▲  Higher", command=lambda: self._tok_move(-1)).pack(fill="x")
         ttk.Button(side, text="▼  Lower", command=lambda: self._tok_move(1)).pack(fill="x", pady=6)
         ttk.Button(side, text="Grab / Skip", command=self._tok_toggle).pack(fill="x")
+        ttk.Button(side, text="🗑  Delete", command=self._tok_delete).pack(fill="x", pady=(6, 0))
         ttk.Label(tab, text="It always goes for the highest token on screen first and never walks to "
                   "skipped ones.\nOn screen: gold box = going for it, blue = seen, grey dashed = skipped.",
                   style="Hint.TLabel", justify="left").pack(anchor="w", pady=(8, 0))
@@ -513,6 +514,22 @@ class App:
         if n:
             self.tok_skip ^= {n}
             self._tok_fill(n)
+
+    def _tok_delete(self):
+        n = self._tok_sel()
+        if not n:
+            return
+        files = tokens.picture_files(n)
+        if not messagebox.askyesno("Delete token", f"Delete '{n}' and its {len(files)} picture(s)?\n"
+                                   "The token AI will forget it. You can teach it again with F9.",
+                                   parent=self.root):
+            return
+        for f in files:
+            f.unlink(missing_ok=True)
+        self.tok_order.remove(n)
+        self.tok_skip.discard(n)
+        self._tok_fill()
+        self.logs.put(f"Deleted token '{n}'")
 
     # ---------- mobs tab logic ----------
     def refresh_mobs(self):

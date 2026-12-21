@@ -37,7 +37,11 @@ def backpack_percent(game, cfg):
     return parse_backpack(" ".join(ocr.read_lines(img)))
 
 
+LAST_RESET = [0.0]
+
+
 def reset_character(game, cfg):
+    LAST_RESET[0] = time.monotonic()      # so our own resets aren't counted as deaths
     game.focus()
     control.sleep(0.2)
     control.tap("esc")

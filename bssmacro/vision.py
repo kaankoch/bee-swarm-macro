@@ -10,21 +10,38 @@ _cache = {}
 
 
 def _img(name):
+    """(colour image, mask). Natro's pictures use see-through pixels for 'anything goes here'."""
     if name not in _cache:
-        _cache[name] = cv2.imdecode(np.fromfile(str(ASSETS / name), np.uint8), cv2.IMREAD_COLOR)
+        img = cv2.imdecode(np.fromfile(str(ASSETS / name), np.uint8), cv2.IMREAD_UNCHANGED)
+        if img is not None and img.ndim == 3 and img.shape[2] == 4:
+            mask = img[..., 3] > 0
+            img = img[..., :3]
+        elif img is not None:
+            mask = np.ones(img.shape[:2], bool)
+        else:
+            mask = None
+        _cache[name] = (img, mask)
     return _cache[name]
 
 
 def find(haystack, name, variation=2):
-    """Find an exact-pixel image (each colour channel within `variation`). Returns (x, y) centre or None."""
-    tpl = _img(name)
+    """Like AutoHotkey's ImageSearch *variation: every visible pixel of the picture must be
+    within `variation` on each colour channel. Returns the (x, y) centre or None."""
+    tpl, mask = _img(name)
     if tpl is None or haystack.shape[0] < tpl.shape[0] or haystack.shape[1] < tpl.shape[1]:
         return None
-    res = cv2.matchTemplate(haystack.astype(np.float32), tpl.astype(np.float32), cv2.TM_SQDIFF)
-    min_val, _, loc, _ = cv2.minMaxLoc(res)
-    # every pixel within `variation` on every channel -> average squared error is small
-    if min_val / tpl.size <= variation ** 2:
-        return loc[0] + tpl.shape[1] // 2, loc[1] + tpl.shape[0] // 2
+    m3 = np.repeat(mask[..., None], 3, axis=2).astype(np.float32)
+    res = cv2.matchTemplate(haystack.astype(np.float32), tpl.astype(np.float32), cv2.TM_SQDIFF, mask=m3)
+    res = np.nan_to_num(res, nan=np.inf, posinf=np.inf)
+    th, tw = tpl.shape[:2]
+    # check the best few spots exactly
+    flat = np.argsort(res, axis=None)[:5]
+    for idx in flat:
+        y, x = np.unravel_index(idx, res.shape)
+        patch = haystack[y:y + th, x:x + tw].astype(np.int16)
+        diff = np.abs(patch - tpl.astype(np.int16)).max(axis=2)
+        if diff[mask].max() <= variation:
+            return int(x) + tw // 2, int(y) + th // 2
     return None
 
 
@@ -49,10 +66,6 @@ def saturator_offset(game):
     return None
 
 
-def health_empty(game):
-    """Natro's death check: the pixel in the health bar turns plain grey when you're dead."""
-    x, y, w, h = game.rect
-    if w < 120 or h < 50:
-        return False
-    px = game.grab([(w - 75) / w, 36 / h, (w - 74) / w, 37 / h])[0, 0]
-    return all(0x4D <= int(c) <= 0x83 for c in px)
+def you_died(game):
+    """Natro's death check: the 'You Died' message in the bottom-right quarter of the screen."""
+    return find(game.grab([0.5, 0.5, 1, 1]), "died.png", variation=50) is not None

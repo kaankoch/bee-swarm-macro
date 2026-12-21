@@ -251,7 +251,7 @@ def main():
     (PKG / "natro_fields.json").write_text(json.dumps(field_defaults(src), indent=1), encoding="utf-8")
     (PKG / "natro_quests.json").write_text(json.dumps(quests(src), indent=1), encoding="utf-8")
     (PKG / "assets").mkdir(exist_ok=True)
-    for f in ("general/redcannon.png", "fdc/saturator.png", "fdc/saturatorWS.png"):
+    for f in ("general/redcannon.png", "fdc/saturator.png", "fdc/saturatorWS.png", "died.png"):
         shutil.copy(src / "nm_image_assets" / f, PKG / "assets" / Path(f).name)
     print(f"routes: {len(r['walk'])} walk, {len(r['cannon'])} cannon")
 

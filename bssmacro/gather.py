@@ -83,7 +83,11 @@ class Watcher(threading.Thread):
                 if time.monotonic() >= next_pack:
                     next_pack = time.monotonic() + self.cfg["backpack_check_seconds"]
                     self.backpack = actions.backpack_percent(self.game, self.cfg)
-                dead_hits = dead_hits + 1 if vision.health_empty(self.game) else 0
+                # ignore the first 20 s after one of our own resets (like Natro)
+                if time.monotonic() - actions.LAST_RESET[0] > 20 and vision.you_died(self.game):
+                    dead_hits += 1
+                else:
+                    dead_hits = 0
                 if dead_hits >= 2:
                     self.dead = True
             except Exception:

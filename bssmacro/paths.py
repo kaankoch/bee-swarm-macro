@@ -62,7 +62,15 @@ def play(name, cfg):
         if f.exists():
             _play_recorded(name, f)
         elif builtin(name, cfg) is not None:
-            _play_builtin(name, builtin(name, cfg), cfg)
+            try:
+                _play_builtin(name, builtin(name, cfg), cfg)
+            except CannonMissed:
+                from .actions import reset_character
+                from .window import Game
+                control.release_all()
+                control.log("Couldn't find the red cannon's E prompt - walking instead this time")
+                reset_character(Game(), cfg)
+                _play_builtin(name, NATRO[_key(name)], cfg)
         else:
             raise FileNotFoundError(f"No route for '{name}'.")
     finally:
@@ -76,6 +84,10 @@ def _play_recorded(name, f):
     for t, action, key in events:
         control.sleep(t - (time.monotonic() - start))
         (control.key_down if action == "down" else control.key_up)(key)
+
+
+class CannonMissed(Exception):
+    pass
 
 
 def go_to_ramp(cfg):
@@ -109,12 +121,14 @@ def go_to_cannon(game, cfg):
             for _ in range(9):                      # make sure we didn't run past it
                 control.sleep(0.5)
                 if vision.cannon_visible(game):
+                    control.log("At the red cannon - firing")
                     return
                 control.hold("a", 1.5 * tile)
-        control.log("Missed the cannon - trying again")
-        reset_character(game, cfg)
-        go_to_ramp(cfg)
-    raise RuntimeError("Couldn't find the red cannon. Turn the cannon off in the Travel settings.")
+        if attempt < 2:
+            control.log("Missed the cannon - trying again")
+            reset_character(game, cfg)
+            go_to_ramp(cfg)
+    raise CannonMissed()
 
 
 def _play_builtin(name, ops, cfg):

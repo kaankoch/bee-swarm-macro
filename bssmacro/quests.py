@@ -234,6 +234,16 @@ def open_log(game, cfg):
     return None, False
 
 
+def same_page(a, b):
+    """True if the quest text didn't move. Compares only the bright text pixels, so bees
+    flying behind the see-through log don't count as movement."""
+    if a.shape != b.shape:
+        return False
+    ta, tb = a.min(axis=2) > 200, b.min(axis=2) > 200     # white-ish text
+    changed = (ta ^ tb).sum()
+    return changed <= max(20, 0.004 * ta.size)
+
+
 def read_log(game, cfg):
     """Open the quest log, scroll to the top, then read it a page at a time going down.
     Never scrolls unless the log is open (scrolling the game itself would zoom the camera)."""
@@ -249,26 +259,23 @@ def read_log(game, cfg):
     control.move(mx, my)
     control.wheel(50)                      # all the way up
     control.sleep(0.4)
-    pages, last = [], None
+    # 1) scroll down taking pictures only (fast). Stop as soon as the scroll bar can't go
+    #    further down: the log (scroll bar included) looks exactly the same after a scroll.
+    shots = [game.grab(panel)]
     for _ in range(cfg["quests"]["max_scrolls"]):
-        img = game.grab(panel)
-        if last is not None and img.shape == last.shape and \
-                float(abs(img.astype(int) - last.astype(int)).mean()) < 2:
-            break                          # didn't move: end of the log
-        page = ocr.read_lines(img)
-        if not looks_like_quests(page):
-            break                          # log closed or something else on screen: stop scrolling
-        before = len(merge_pages(pages))
-        pages.append(page)
-        if pages[:-1] and len(merge_pages(pages)) == before:
-            break                          # nothing new: we're at the bottom
-        last = img
         control.move(mx, my)
         control.wheel(-cfg["quests"]["scroll_notches"])
-        control.sleep(0.4)
+        control.sleep(0.25)
+        img = game.grab(panel)
+        if same_page(img, shots[-1]):
+            break                          # scroll bar at the bottom
+        shots.append(img)
     if opened:
         control.click(*game.to_screen(fx, fy))  # close it again
-        control.sleep(0.4)
+        control.sleep(0.3)
+    # 2) read the pictures
+    pages = [ocr.read_lines(img) for img in shots]
+    pages = [p for p in pages if p]
     return merge_pages(pages) or first
 
 

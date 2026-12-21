@@ -149,7 +149,7 @@ def go_to_cannon(game, cfg):
     try:
         while time.monotonic() < end:
             n += 1
-            if _cannon_here(game, use_text=n % 4 == 0):    # text check every 4th look (it's slower)
+            if vision.cannon_visible(game):          # fast picture check only, so we stop right away
                 found = True
                 break
             control.sleep(0.02)
@@ -157,6 +157,7 @@ def go_to_cannon(game, cfg):
         control.key_up("d")
         control.release_all()
     if found:
+        control.log("Reached the red cannon - stopping")
         for _ in range(9):                          # stand still, then make sure we didn't run past it (Natro)
             control.sleep(0.5)
             if _cannon_here(game, use_text=True):

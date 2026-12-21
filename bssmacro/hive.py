@@ -7,9 +7,8 @@ from . import actions, control, paths, vision
 
 
 def _top(game):
-    """Top-middle strip where Bee Swarm shows the E prompt (400 x 125 px)."""
-    x, y, w, h = game.rect
-    return game.grab([max(0, (w / 2 - 200) / w), 0, min(1, (w / 2 + 200) / w), min(1, 125 / h)])
+    """Top-middle strip where Bee Swarm shows the E prompt."""
+    return vision.prompt_strip(game)
 
 
 def make_honey_prompt(game):

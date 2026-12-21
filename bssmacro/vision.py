@@ -46,15 +46,17 @@ def find(haystack, name, variation=2):
 
 
 def prompt_strip(game):
-    """Top middle of the screen (400 x 125 px), where Bee Swarm shows the 'E' prompt."""
+    """Top middle of the screen where Bee Swarm shows the 'E' prompt. Natro looks 125 px
+    below Roblox's top bar; the bar's height differs between setups, so look 250 px down."""
     x, y, w, h = game.rect
-    region = [max(0, (w / 2 - 200) / w), 0, min(1, (w / 2 + 200) / w), min(1, 125 / h)]
+    region = [max(0, (w / 2 - 200) / w), 0, min(1, (w / 2 + 200) / w), min(1, 250 / h)]
     return game.grab(region)
 
 
 def cannon_visible(game, img=None):
-    """The red cannon's 'E' prompt (Natro's picture)."""
-    return find(prompt_strip(game) if img is None else img, "redcannon.png") is not None
+    """The red cannon's 'E' prompt: Natro's cannon picture, or the white E-prompt bar."""
+    img = prompt_strip(game) if img is None else img
+    return find(img, "redcannon.png") is not None or find(img, "e_button.png", 6) is not None
 
 
 def cannon_text(img):

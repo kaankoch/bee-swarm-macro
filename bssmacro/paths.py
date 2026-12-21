@@ -149,10 +149,12 @@ def go_to_cannon(game, cfg):
     try:
         while time.monotonic() < end:
             n += 1
-            if vision.cannon_visible(game):          # fast picture check only, so we stop right away
+            if vision.cannon_visible(game):          # fast picture check only
                 found = True
                 break
             control.sleep(0.02)
+        # keep holding D a bit longer so we end up ON the cannon, not just before it
+        control.sleep(cfg["cannon_extra_hold"])
     finally:
         control.key_up("d")
         control.release_all()

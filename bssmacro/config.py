@@ -33,6 +33,7 @@ DEFAULTS = {
     "travel": "walk",
     "cannon_search_seconds": 5,
     "cannon_extra_tiles": 2,
+    "cannon_extra_hold": 0.5,
     "lowest_graphics": True,
     "realign_minutes": 4,
     "sprinkler_every_trip": True,

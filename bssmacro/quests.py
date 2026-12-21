@@ -210,31 +210,66 @@ def pick_quest(lines, giver):
     return None
 
 
-def read_log(game, cfg):
-    """Open the quest log, scroll to the top, then read it a page at a time going down."""
+def looks_like_quests(lines):
+    """True if the text is from an open quest log (tasks or progress like 1,200/50,000)."""
+    text = " ".join(lines).lower()
+    return bool(re.search(_STARTERS + r"(collect|defeat|kill|use|feed|craft|gather|make|claim|donate)", text)
+                or re.search(r"\d\s*/\s*\d", text) or "complete" in text)
+
+
+def open_log(game, cfg):
+    """Make sure the quest log is open. Returns (first page lines, we_opened_it) or (None, False)."""
     fx, fy = cfg["points"]["quest_button"]
     panel = cfg["regions"]["quest_panel"]
     game.focus()
-    control.click(*game.to_screen(fx, fy))
-    control.sleep(1.0)
-    mx, my = game.to_screen((panel[0] + panel[2]) / 2, (panel[1] + panel[3]) / 2)
+    lines = ocr.read_lines(game.grab(panel))
+    if looks_like_quests(lines):
+        return lines, False                    # already open
+    for _ in range(2):
+        control.click(*game.to_screen(fx, fy))
+        control.sleep(1.0)
+        lines = ocr.read_lines(game.grab(panel))
+        if looks_like_quests(lines):
+            return lines, True
+    return None, False
+
+
+def read_log(game, cfg):
+    """Open the quest log, scroll to the top, then read it a page at a time going down.
+    Never scrolls unless the log is open (scrolling the game itself would zoom the camera)."""
+    fx, fy = cfg["points"]["quest_button"]
+    panel = cfg["regions"]["quest_panel"]
+    first, opened = open_log(game, cfg)
+    if first is None:
+        control.log("The quest log didn't open - check 'the Quests button' in Setup > Calibrate screen")
+        return []
+    x, y, w, h = game.rect
+    # mouse over the log, near its left edge like Natro (x + 30 px)
+    mx, my = game.to_screen(panel[0] + 30 / w, panel[1] + (panel[3] - panel[1]) * 0.3)
     control.move(mx, my)
-    control.wheel(50)                      # all the way up (like Natro)
-    control.sleep(0.5)
+    control.wheel(50)                      # all the way up
+    control.sleep(0.4)
     pages, last = [], None
     for _ in range(cfg["quests"]["max_scrolls"]):
         img = game.grab(panel)
         if last is not None and img.shape == last.shape and \
                 float(abs(img.astype(int) - last.astype(int)).mean()) < 2:
             break                          # didn't move: end of the log
-        pages.append(ocr.read_lines(img))
+        page = ocr.read_lines(img)
+        if not looks_like_quests(page):
+            break                          # log closed or something else on screen: stop scrolling
+        before = len(merge_pages(pages))
+        pages.append(page)
+        if pages[:-1] and len(merge_pages(pages)) == before:
+            break                          # nothing new: we're at the bottom
         last = img
         control.move(mx, my)
         control.wheel(-cfg["quests"]["scroll_notches"])
-        control.sleep(0.5)                 # let the scroll finish
-    control.click(*game.to_screen(fx, fy))  # close it again
-    control.sleep(0.5)
-    return merge_pages(pages)
+        control.sleep(0.4)
+    if opened:
+        control.click(*game.to_screen(fx, fy))  # close it again
+        control.sleep(0.4)
+    return merge_pages(pages) or first
 
 
 def read_quest(game, cfg):

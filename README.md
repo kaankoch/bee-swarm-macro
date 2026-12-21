@@ -53,6 +53,9 @@ Press **F1** to start and **F3** to stop.
   (gold = going for it), runs to the best one by your priority, then walks straight back to where the pattern was.
 - **Quests:** reads the quest, recognises it by name, goes to the right fields, kills the mobs when they're back,
   uses field boosters, and grabs token items the quest asks for first. Feeding and ant challenges are skipped.
+- **Full backpack:** it walks back to your hive with Natro's walk-home route for that field (no reset), finds your
+  hive's "Make Honey" prompt, makes honey, empties your **hive balloon** too if you turned that on (Hive tab:
+  Always / Every X minutes / Never), waits 4 seconds and walks straight back to the field.
 - **If you die** while gathering, it comes back to the same field and finishes the time that was left.
 - **Lowest graphics** is set when you press Start (you can turn that off).
 

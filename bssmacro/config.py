@@ -34,6 +34,14 @@ DEFAULTS = {
     "realign_minutes": 4,
     "sprinkler_every_trip": True,
     "fields": {},
+    "hive": {
+        "color": "Blue",
+        "walk_home": True,
+        "balloon": "Always",            # Never / Always / Every X minutes
+        "balloon_minutes": 30,
+        "balloon_timeout_seconds": 600,
+        "wait_after_convert": 4,
+    },
     "theme": "dark",
     "spots": {},
     "spot_distance": 8,
@@ -101,4 +109,5 @@ def load():
 
 
 def save(cfg):
-    CONFIG_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    keep = {k: v for k, v in cfg.items() if not k.startswith("_")}   # skip run-time helpers
+    CONFIG_FILE.write_text(json.dumps(keep, indent=2), encoding="utf-8")

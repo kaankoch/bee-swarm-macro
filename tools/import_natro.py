@@ -91,10 +91,10 @@ def parse_route_line(line):
         return [["ramp"]]
     if re.match(r"nm_gotocannon\(\)$", line, re.I):
         return [["cannon"]]
-    if m := re.match(r"nm_Walk\(([\d.]+)\s*,\s*(\w+)\s*(?:,\s*(\w+))?\)$", line):
+    if m := re.match(r"nm_Walk\(([\d.]+)\s*,\s*(\w+)\s*(?:,\s*(\w+))?\)$", line, re.I):
         keys = [key(m.group(2))] + ([key(m.group(3))] if m.group(3) else [])
         return [["walk", float(m.group(1)), keys]]
-    if m := re.match(r"Walk\(([\d.]+)\)$", line):
+    if m := re.match(r"Walk\(([\d.]+)\)$", line, re.I):
         return [["wait_tiles", float(m.group(1))]]
     if m := re.match(r"(?:HyperSleep|Sleep)\s*\(?\s*(\d+)\s*\)?$", line, re.I):
         return [["sleep", int(m.group(1)) / 1000]]
@@ -135,6 +135,78 @@ def convert_route(text, method):
     return ops
 
 
+def convert_home(text):
+    """Natro's wf-*.ahk (field -> hive). Keeps the walking branches: `if` conditions about
+    bee count / move method take the walk side, `switch HiveSlot` takes `default:`
+    (ends by the ramp; the app then walks along the hives until it sees your hive)."""
+    ops, stack, popped = [], [], None   # stack of [keep_this_block, is_switch]
+    case_keep = None
+    lines = [re.sub(r"\s;.*$|^;.*$", "", r).strip() for r in text.replace("\ufeff", "").splitlines()]
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if not line:
+            continue
+        if m := re.match(r"if\s*\((.*)\)\s*\{?$", line, re.I):
+            cond = m.group(1)
+            keep = bool(re.search(r'HiveBees\s*<|MoveMethod\s*=\s*"Walk"', cond))
+            stack.append([keep, False])
+            if not line.endswith("{"):
+                i += 1               # brace on the next line
+            continue
+        if m := re.match(r"(\}?)\s*else\s*\{?$", line, re.I):
+            if not m.group(1):           # "}" was on its own line: reopen that if-block
+                stack.append(popped)
+            stack[-1][0] = not stack[-1][0]
+            if not line.endswith("{"):
+                i += 1
+            continue
+        if re.match(r"switch\s+HiveSlot", line, re.I):
+            stack.append([False, True])
+            if not line.endswith("{"):
+                i += 1
+            continue
+        if stack and stack[-1][1] and (m := re.match(r"(case\s+.*|default)\s*:$", line, re.I)):
+            stack[-1][0] = m.group(1).lower() == "default"
+            continue
+        if re.match(r"loop\s+(\d+)\s*\{?$", line, re.I):
+            n = int(re.match(r"loop\s+(\d+)", line, re.I).group(1))
+            body, depth = [], 1
+            if not line.endswith("{"):
+                i += 1
+            while depth:
+                ln = lines[i]
+                i += 1
+                depth += ln.count("{") - ln.count("}")
+                if depth:
+                    body.append(ln)
+            if all(s[0] for s in stack):
+                inner = [op for b in body if b for op in parse_route_line(b)]
+                ops += inner * n
+            continue
+        if line == "{":
+            continue
+        if line == "}":
+            popped = stack.pop()
+            continue
+        if all(s[0] for s in stack):
+            ops += parse_route_line(line)
+    return ops
+
+
+NATRO_BITMAPS = {"convert": ["makehoney", "collectpollen"], "general": ["e_button", "hiveballoon"]}
+
+
+def bitmaps(src):
+    import base64
+    for folder, names in NATRO_BITMAPS.items():
+        text = (src / "nm_image_assets" / folder / "bitmaps.ahk").read_text(encoding="utf-8-sig")
+        for name in names:
+            m = re.search(rf'bitmaps\["{name}"\]\s*:=\s*Gdip_BitmapFromBase64\("([^"]+)"\)', text)
+            (PKG / "assets" / f"{name}.png").write_bytes(base64.b64decode(m.group(1)))
+
+
 def routes(src):
     out = {"walk": {}, "cannon": {}}
     groups = [("gtf", lambda s: FIELD_NAMES.get(s, s)),
@@ -147,6 +219,10 @@ def routes(src):
             out["walk"][n] = convert_route(text, "walk")
             if re.search(r"MoveMethod", text):
                 out["cannon"][n] = convert_route(text, "cannon")
+    out["home"] = {}
+    for f in sorted((src / "paths").glob("wf-*.ahk")):
+        slug = f.stem[3:]
+        out["home"][FIELD_NAMES.get(slug, slug)] = convert_home(f.read_text(encoding="utf-8-sig"))
     return out
 
 
@@ -253,7 +329,8 @@ def main():
     (PKG / "assets").mkdir(exist_ok=True)
     for f in ("general/redcannon.png", "fdc/saturator.png", "fdc/saturatorWS.png", "died.png"):
         shutil.copy(src / "nm_image_assets" / f, PKG / "assets" / Path(f).name)
-    print(f"routes: {len(r['walk'])} walk, {len(r['cannon'])} cannon")
+    bitmaps(src)
+    print(f"routes: {len(r['walk'])} walk, {len(r['cannon'])} cannon, {len(r['home'])} home")
 
 
 if __name__ == "__main__":

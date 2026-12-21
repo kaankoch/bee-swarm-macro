@@ -7,7 +7,7 @@ field and carries on with the time that was left.
 """
 import time
 
-from . import actions, control, field, mobs, paths, quests
+from . import actions, control, field, hive, mobs, paths, quests
 from .gather import Died, Gatherer
 from .window import Game
 
@@ -23,13 +23,16 @@ def lowest_graphics(game):
     control.log("Graphics set to lowest")
 
 
-def gather_field(game, cfg, name, minutes):
-    """Go to a field and gather there for up to `minutes`, coming back after deaths."""
+def gather_field(game, cfg, name, minutes, from_hive=False):
+    """Go to a field and gather there for up to `minutes`, coming back after deaths.
+    from_hive: we're standing on our hive already (walked home), so no reset needed."""
     end = time.monotonic() + minutes * 60
     realign = cfg["realign_minutes"] * 60
     first = True
     while time.monotonic() < end:
-        actions.reset_character(game, cfg)
+        if not from_hive:
+            actions.reset_character(game, cfg)
+        from_hive = False
         paths.play(name, cfg)
         fs, cam_spot = field.arrive(game, cfg, name, name, sprinklers=first or cfg["sprinkler_every_trip"])
         first = False
@@ -47,6 +50,20 @@ def gather_field(game, cfg, name, minutes):
         if time.monotonic() < end:
             control.log("Re-lining up at the start spot")
     control.log("Gather time is up")
+
+
+def go_home_and_convert(game, cfg, name):
+    """Walk home (no reset) and make honey there. Returns True if we're on the hive now."""
+    if cfg["hive"]["walk_home"] and name in paths.HOME:
+        if hive.walk_home(game, cfg, name):
+            hive.convert(game, cfg)
+            return True
+    actions.reset_character(game, cfg)
+    if hive.at_hive(game):
+        hive.convert(game, cfg)
+        return True
+    actions.convert(game, cfg)
+    return False
 
 
 def check_quests(game, cfg):
@@ -105,18 +122,21 @@ def run(cfg, show_tokens=None):
     if cfg["lowest_graphics"]:
         lowest_graphics(game)
     control.log("Macro started (press F3 to stop)")
+    home = False
     try:
         while True:
+            trips = paths.TRIPS[0]
             name, need, boosters, want_tokens = check_quests(game, cfg)
             cfg["_quest_tokens"] = want_tokens
             for b in boosters:
                 use_booster(game, cfg, b)
             hunt_mobs(game, cfg, need)
-            if not paths.exists(name, cfg["hive_slot"]) or not paths.unlocked(name, cfg):
+            if name != cfg["field"] and (not paths.exists(name, cfg["hive_slot"]) or not paths.unlocked(name, cfg)):
                 control.log(f"Can't go to '{name}', using '{cfg['field']}' instead")
                 name = cfg["field"]
-            gather_field(game, cfg, name, cfg["gather_minutes"])
-            actions.convert(game, cfg)
+            # still standing on the hive from last time? then go straight from here
+            gather_field(game, cfg, name, cfg["gather_minutes"], from_hive=home and paths.TRIPS[0] == trips)
+            home = go_home_and_convert(game, cfg, name)
     finally:
         cfg.pop("_show_tokens", None)
         cfg.pop("_quest_tokens", None)

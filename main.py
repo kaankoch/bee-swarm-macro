@@ -90,6 +90,7 @@ class App:
         nb.pack(fill="both", expand=True, pady=(12, 8))
         self._tab_gather(nb)
         self._tab_travel(nb)
+        self._tab_hive(nb)
         self._tab_tokens(nb)
         self._tab_quests(nb)
         self._tab_setup(nb)
@@ -279,6 +280,44 @@ class App:
         self.low_gfx = tk.BooleanVar(value=c["lowest_graphics"])
         ttk.Checkbutton(card, text="Lowest graphics when starting (faster)", style="Switch.TCheckbutton",
                         variable=self.low_gfx).grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+
+    def _tab_hive(self, nb):
+        tab = ttk.Frame(nb, padding=12)
+        nb.add(tab, text="Hive")
+        h = self.cfg["hive"]
+        card = self._card(tab, "Your hive")
+        self.hive_color = self._row(card, 0, "Hive colour", self._combo(card, ["Blue", "Red", "Mixed"], h["color"], 10))
+        self.hive_color.bind("<<ComboboxSelected>>", lambda e: self._hive_color())
+        self.hive_txt = ttk.Label(card, style="Hint.TLabel", justify="left")
+        self.hive_txt.grid(row=1, column=0, columnspan=3, sticky="w")
+
+        card = self._card(tab, "When the backpack is full")
+        self.walk_home = tk.BooleanVar(value=h["walk_home"])
+        ttk.Checkbutton(card, text="Walk back to the hive (no reset)", style="Switch.TCheckbutton",
+                        variable=self.walk_home).grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(card, text=f"Natro's walk-home routes for all {len(paths.HOME)} fields. It walks along the hives "
+                  "until it sees your\n'Make Honey' prompt, makes honey, then walks straight to the field again. "
+                  "If it can't\nfind your hive it resets instead.", style="Hint.TLabel", justify="left").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(4, 8))
+        self.wait_after = self._row(card, 2, "Wait after converting", self._spin(card, h["wait_after_convert"], 0, 30, 1, 4),
+                                    "seconds, then back to gathering")
+
+        card = self._card(tab, "Hive balloon")
+        self.balloon = self._row(card, 0, "Convert the balloon",
+                                 self._combo(card, ["Always", "Every X minutes", "Never"], h["balloon"], 16))
+        self.balloon_min = self._row(card, 1, "Every", self._spin(card, h["balloon_minutes"], 5, 240, 5, 4),
+                                     "minutes (for 'Every X minutes')")
+        ttk.Label(card, text="After the backpack is empty it keeps making honey until the balloon is empty too\n"
+                  "(Natro's balloon check), up to 10 minutes.", style="Hint.TLabel", justify="left").grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self._hive_color()
+
+    def _hive_color(self):
+        tips = {"Blue": "Blue hive: balloon converting is worth it (blue bees fill the hive balloon fast).\n"
+                        "Good blue fields: pine tree, blue flower, bamboo, stump (set them in the Gather tab).",
+                "Red": "Red hive: good fields are rose, strawberry, mushroom, pepper.",
+                "Mixed": "Mixed hive: sunflower, dandelion, clover, pineapple, mountain top work well."}
+        self.hive_txt.configure(text=tips[self.hive_color.get()])
 
     def _zones(self):
         try:
@@ -566,6 +605,9 @@ class App:
         c["field"] = self.field.get()
         c["gather_minutes"] = float(self.minutes.var.get())
         c["convert_at_percent"] = float(self.convert.var.get())
+        c["hive"].update(color=self.hive_color.get(), walk_home=self.walk_home.get(),
+                         wait_after_convert=float(self.wait_after.var.get()), balloon=self.balloon.get(),
+                         balloon_minutes=float(self.balloon_min.var.get()))
         c["travel"] = self.travel.get()
         c["bees"] = int(float(self.bees.var.get()))
         c["realign_minutes"] = float(self.realign.var.get())

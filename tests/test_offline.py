@@ -72,6 +72,33 @@ class Vision(unittest.TestCase):
             self.assertIsNone(vision.find(np.full((125, 400, 3), 100, np.uint8), name, var), name)
 
 
+class Home(unittest.TestCase):
+    def test_every_field_has_a_walk_home_route(self):
+        for f in paths.available():
+            self.assertIn(f, paths.HOME, f)
+            self.assertTrue(all(op[0] != "cannon" for op in paths.HOME[f]), f)
+
+    def test_pineapple_takes_walking_branch(self):
+        ops = paths.HOME["pineapple"]
+        self.assertNotIn(["tap", "space", 1], ops[:3])
+        self.assertEqual(ops[-1], ["walk", 2.7, ["s"]])   # ends centred on the hive pads
+
+    def test_hive_pictures_load(self):
+        from bssmacro import vision
+        for n in ("makehoney.png", "collectpollen.png", "e_button.png", "hiveballoon.png"):
+            self.assertIsNotNone(vision._img(n)[0], n)
+
+    def test_balloon_modes(self):
+        from bssmacro import hive
+        h = {"balloon": "Every X minutes", "balloon_minutes": 30, "last_balloon": 0}
+        self.assertTrue(hive.balloon_due({"hive": h}))
+        import time
+        h["last_balloon"] = time.time()
+        self.assertFalse(hive.balloon_due({"hive": h}))
+        self.assertFalse(hive.balloon_due({"hive": {**h, "balloon": "Never"}}))
+        self.assertTrue(hive.balloon_due({"hive": {**h, "balloon": "Always"}}))
+
+
 class Travel(unittest.TestCase):
     def test_cannon_routes_and_zones(self):
         self.assertIn(["cannon"], paths.CANNON["pine tree"])

@@ -13,6 +13,8 @@ from .config import PATHS_DIR
 _DATA = json.loads((Path(__file__).parent / "natro_routes.json").read_text(encoding="utf-8"))
 NATRO = _DATA["walk"]
 CANNON = _DATA["cannon"]
+HOME = _DATA["home"]       # field -> by the hives (Natro's wf-*.ahk)
+TRIPS = [0]                # counts trips, so the bot knows if you left the hive
 
 # Bee gates: how many bees you need to enter each field
 ZONE_BEES = {"sunflower": 0, "dandelion": 0, "mushroom": 0, "blue flower": 0, "clover": 0,
@@ -56,7 +58,16 @@ def available():
     return sorted(n for n in NATRO if not n.startswith(("quest_", "booster_")))
 
 
+def run_ops(name, ops, cfg):
+    TRIPS[0] += 1
+    try:
+        _play_builtin(name, ops, cfg, announce=False)
+    finally:
+        control.release_all()
+
+
 def play(name, cfg):
+    TRIPS[0] += 1
     f = path_file(name, cfg["hive_slot"])
     try:
         if f.exists():
@@ -131,13 +142,14 @@ def go_to_cannon(game, cfg):
     raise CannonMissed()
 
 
-def _play_builtin(name, ops, cfg):
+def _play_builtin(name, ops, cfg, announce=True):
     from .window import Game
     slot = cfg["hive_slot"]
     if not 1 <= slot <= 6:
         raise ValueError("Set your hive slot (1-6) so the built-in routes know where you start.")
     tile = 4 / cfg["move_speed"]  # Natro: 1 tile = 4 studs, move speed is studs per second
-    control.log(f"Going to {name.replace('_', ' ')}" + (" by cannon" if ["cannon"] in ops else ""))
+    if announce:
+        control.log(f"Going to {name.replace('_', ' ')}" + (" by cannon" if ["cannon"] in ops else ""))
     for op in ops:
         kind = op[0]
         if kind == "ramp":           # from your hive over to the ramp (Natro's nm_gotoRamp)

@@ -187,16 +187,22 @@ def go_to_cannon(game, cfg):
     raise CannonMissed()
 
 
-def _make_sure_fired(game):
-    """If the cannon prompt is still there after pressing E, we didn't launch: press again."""
-    for _ in range(4):
-        control.sleep(0.3)
-        if not vision.cannon_visible(game):
-            return
-        control.log("Cannon didn't fire - pressing E again")
-        control.key_down("e")
-        control.sleep(0.1)
-        control.key_up("e")
+class _FireWatch:
+    """After pressing E on the cannon, check in the background (so the flight timing isn't
+    delayed) whether the E prompt is still there, which means we didn't launch."""
+
+    def __init__(self, game):
+        import threading
+        self.misfire = False
+        self._t = threading.Thread(target=self._run, args=(game,), daemon=True)
+        self._t.start()
+
+    def _run(self, game):
+        time.sleep(0.35)
+        try:
+            self.misfire = vision.cannon_visible(game)
+        except Exception:
+            pass
 
 
 def _play_builtin(name, ops, cfg, announce=True):
@@ -207,26 +213,49 @@ def _play_builtin(name, ops, cfg, announce=True):
     tile = 4 / cfg["move_speed"]  # Natro: 1 tile = 4 studs, move speed is studs per second
     if announce:
         control.log(f"Going to {name.replace('_', ' ')}" + (" by cannon" if ["cannon"] in ops else ""))
-    fired = None      # set right after the cannon step, until E has really launched us
-    for i, op in enumerate(ops):
+    game = None
+    watch = None       # running right after E is pressed on the cannon
+    clock = None       # after launch, waits are timed from the launch so key presses add no delay
+    relaunch_at = None
+    e_down_at = None
+    tries = 0
+    i = 0
+    while i < len(ops):
+        op = ops[i]
         kind = op[0]
+        if watch is not None and watch.misfire and tries < 3:
+            tries += 1
+            control.release_all()
+            control.log("Cannon didn't fire - pressing E again")
+            watch = None
+            i = e_down_at                        # back to the E press
+            continue
         if kind == "ramp":           # from your hive over to the ramp (Natro's nm_gotoRamp)
             go_to_ramp(cfg, keep_right=i + 1 < len(ops) and ops[i + 1] == ["cannon"])
         elif kind == "cannon":
-            fired = Game()
-            go_to_cannon(fired, cfg)
+            game = Game()
+            go_to_cannon(game, cfg)
         elif kind == "walk":
             control.hold(tuple(op[2]), op[1] * tile)
-        elif kind == "wait_tiles":   # keep walking with the keys already held
-            control.sleep(op[1] * tile)
-        elif kind == "sleep":
-            control.sleep(op[1])
+        elif kind in ("wait_tiles", "sleep"):
+            secs = op[1] * tile if kind == "wait_tiles" else op[1]
+            if clock is not None:
+                clock += secs
+                control.sleep(max(0.0, clock - time.monotonic()))
+            else:
+                control.sleep(secs)
         elif kind == "down":
+            if game is not None and op[1] == "e" and e_down_at is None:
+                e_down_at = i
             control.key_down(op[1])
         elif kind == "up":
             control.key_up(op[1])
-            if fired is not None and op[1] == "e":
-                _make_sure_fired(fired)
-                fired = None
+            if game is not None and op[1] == "e" and relaunch_at in (None, i + 1):
+                clock = time.monotonic()         # launched: time the flight from here
+                relaunch_at = i + 1
+                watch = _FireWatch(game)
         elif kind == "tap":
-            control.tap(op[1], op[2], 0.03)
+            control.tap(op[1], op[2], 0.02)
+        i += 1
+    if watch is not None:
+        watch._t.join(timeout=1)

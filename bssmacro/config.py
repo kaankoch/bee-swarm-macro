@@ -69,6 +69,8 @@ DEFAULTS = {
         "enabled": False,
         "giver": "black_bear",
         "dialog_clicks": 12,
+        "max_scrolls": 25,
+        "scroll_notches": 3,
         "fallback_field": "sunflower",
         "color_fields": {"white": "sunflower", "red": "mushroom", "blue": "blue flower"},
         "mob_fields": {

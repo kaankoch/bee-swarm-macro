@@ -157,14 +157,26 @@ def go_to_cannon(game, cfg):
         control.key_up("d")
         control.release_all()
     if found:
-        for _ in range(6):                          # make sure we didn't run past it
-            control.sleep(0.3)
+        for _ in range(9):                          # stand still, then make sure we didn't run past it (Natro)
+            control.sleep(0.5)
             if _cannon_here(game, use_text=True):
                 control.log("At the red cannon - firing")
                 return
             control.hold("a", 1.5 * tile)
     _save_miss(game)
     raise CannonMissed()
+
+
+def _make_sure_fired(game):
+    """If the cannon prompt is still there after pressing E, we didn't launch: press again."""
+    for _ in range(4):
+        control.sleep(0.3)
+        if not vision.cannon_visible(game):
+            return
+        control.log("Cannon didn't fire - pressing E again")
+        control.key_down("e")
+        control.sleep(0.1)
+        control.key_up("e")
 
 
 def _play_builtin(name, ops, cfg, announce=True):
@@ -175,12 +187,14 @@ def _play_builtin(name, ops, cfg, announce=True):
     tile = 4 / cfg["move_speed"]  # Natro: 1 tile = 4 studs, move speed is studs per second
     if announce:
         control.log(f"Going to {name.replace('_', ' ')}" + (" by cannon" if ["cannon"] in ops else ""))
+    fired = None      # set right after the cannon step, until E has really launched us
     for i, op in enumerate(ops):
         kind = op[0]
         if kind == "ramp":           # from your hive over to the ramp (Natro's nm_gotoRamp)
             go_to_ramp(cfg, keep_right=i + 1 < len(ops) and ops[i + 1] == ["cannon"])
         elif kind == "cannon":
-            go_to_cannon(Game(), cfg)
+            fired = Game()
+            go_to_cannon(fired, cfg)
         elif kind == "walk":
             control.hold(tuple(op[2]), op[1] * tile)
         elif kind == "wait_tiles":   # keep walking with the keys already held
@@ -191,5 +205,8 @@ def _play_builtin(name, ops, cfg, announce=True):
             control.key_down(op[1])
         elif kind == "up":
             control.key_up(op[1])
+            if fired is not None and op[1] == "e":
+                _make_sure_fired(fired)
+                fired = None
         elif kind == "tap":
             control.tap(op[1], op[2], 0.03)

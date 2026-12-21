@@ -139,20 +139,120 @@ def all_done(tasks):
     return bool(tasks) and all(t.done for t in tasks)
 
 
-def read_quest(game, cfg):
+GIVER_WORDS = {g: g.replace("_", " ") for g in
+               ("black_bear", "brown_bear", "polar_bear", "bucko_bee", "riley_bee", "honey_bee",
+                "mother_bear", "panda_bear", "science_bear", "spirit_bear")}
+
+
+def merge_pages(pages):
+    """Join the text of each scroll position, dropping the lines two pages share."""
+    out = []
+    for page in pages:
+        best = 0
+        for k in range(min(len(out), len(page)), 0, -1):
+            if [l.lower() for l in out[-k:]] == [l.lower() for l in page[:k]]:
+                best = k
+                break
+        out += page[best:]
+    return out
+
+
+def _is_title(line):
+    low = line.strip().lower()
+    if not low or re.match(_STARTERS, low) or re.search(r"\d", low) or low.endswith("."):
+        return False
+    return len(low.split()) <= 6 and line.strip()[0].isupper()
+
+
+def split_quests(lines):
+    """[(title, [lines])] for every quest in the log, found by their title lines.
+    A title is a known quest name, a line naming a quest giver, or a short Title Case line."""
+    known = {n.lower() for qs in QUEST_DB.values() for n in qs}
+    quests, cur = [], None
+    for line in lines:
+        low = line.strip().lower()
+        hit = difflib.get_close_matches(low, known, n=1, cutoff=0.8)
+        if hit or any(w in low for w in GIVER_WORDS.values()) or _is_title(line):
+            if cur and not cur[1] and not hit:     # two title-ish lines in a row: same header
+                cur = (cur[0] + " " + line.strip(), [])
+                quests[-1] = cur
+                continue
+            cur = (line.strip(), [])
+            quests.append(cur)
+        elif cur:
+            cur[1].append(line)
+        else:
+            cur = ("", [line])
+            quests.append(cur)
+    return quests
+
+
+def giver_of(title):
+    low = title.lower()
+    for g, words in GIVER_WORDS.items():
+        if words in low:
+            return g
+    for g, qs in QUEST_DB.items():
+        if difflib.get_close_matches(low, [n.lower() for n in qs], n=1, cutoff=0.8):
+            return g
+    return None
+
+
+def pick_quest(lines, giver):
+    """The title and lines of your chosen giver's quest out of the whole log."""
+    qs = split_quests(lines)
+    mine = [q for q in qs if giver_of(q[0]) == giver]
+    if mine:
+        return mine[0]
+    unknown = [q for q in qs if giver_of(q[0]) is None and q[1]]
+    if len(unknown) == 1:          # only one quest we can't place: assume it's theirs
+        return unknown[0]
+    return None
+
+
+def read_log(game, cfg):
+    """Open the quest log, scroll to the top, then read it a page at a time going down."""
     fx, fy = cfg["points"]["quest_button"]
+    panel = cfg["regions"]["quest_panel"]
     game.focus()
     control.click(*game.to_screen(fx, fy))
     control.sleep(1.0)
-    lines = ocr.read_lines(game.grab(cfg["regions"]["quest_panel"]))
+    mx, my = game.to_screen((panel[0] + panel[2]) / 2, (panel[1] + panel[3]) / 2)
+    control.move(mx, my)
+    control.wheel(50)                      # all the way up (like Natro)
+    control.sleep(0.5)
+    pages, last = [], None
+    for _ in range(cfg["quests"]["max_scrolls"]):
+        img = game.grab(panel)
+        if last is not None and img.shape == last.shape and \
+                float(abs(img.astype(int) - last.astype(int)).mean()) < 2:
+            break                          # didn't move: end of the log
+        pages.append(ocr.read_lines(img))
+        last = img
+        control.move(mx, my)
+        control.wheel(-cfg["quests"]["scroll_notches"])
+        control.sleep(0.5)                 # let the scroll finish
     control.click(*game.to_screen(fx, fy))  # close it again
     control.sleep(0.5)
-    tasks = parse_quest(lines, MOBS.keys())
+    return merge_pages(pages)
+
+
+def read_quest(game, cfg):
+    lines = read_log(game, cfg)
     giver = cfg["quests"]["giver"]
+    picked = pick_quest(lines, giver)
+    if picked:
+        title, body = picked
+        lines = [title] + body
+    elif lines:
+        control.log(f"Couldn't tell which quest is {giver.replace('_', ' ')}'s - reading the whole log")
+    tasks = parse_quest(lines, MOBS.keys())
     title = match_title(lines, giver)
     if title:
         control.log(f"Quest: {title}")
         tasks = from_database(giver, title, tasks)
+    elif picked and picked[0]:
+        control.log(f"Quest: {picked[0]}")
     for t in tasks:
         control.log(f"  quest: [{'x' if t.done else ' '}] {t.text[:60]}")
     return tasks

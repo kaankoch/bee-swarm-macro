@@ -127,6 +127,21 @@ def hold(keys, seconds):
             key_up(k)
 
 
+def move(x, y):
+    check()
+    pydirectinput.moveTo(int(x), int(y))
+    pydirectinput.moveRel(1, 0)     # Roblox notices the mouse only after it really moves
+
+
+def wheel(clicks):
+    """Mouse wheel: positive = up, negative = down (one notch each)."""
+    import ctypes
+    for _ in range(abs(int(clicks))):
+        check()
+        ctypes.windll.user32.mouse_event(0x0800, 0, 0, 120 if clicks > 0 else -120, 0)
+        time.sleep(0.03)
+
+
 def click(x, y):
     check()
     pydirectinput.moveTo(int(x), int(y))

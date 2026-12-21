@@ -99,6 +99,19 @@ class Home(unittest.TestCase):
         self.assertTrue(hive.balloon_due({"hive": {**h, "balloon": "Always"}}))
 
 
+class QuestLog(unittest.TestCase):
+    def test_scroll_pages_merge_and_split_by_giver(self):
+        pages = [["Between The Bamboo", "Collect 10,000 Blue Pollen", "10,000/10,000"],
+                 ["10,000/10,000", "Brown Bear 12", "Collect 20,000 Pollen from the", "Rose Field. 0/20,000"],
+                 ["Rose Field. 0/20,000", "Spirit Bear: Petal Rush", "Defeat 2 Ladybugs 0/2"]]
+        lines = quests.merge_pages(pages)
+        self.assertEqual(lines.count("10,000/10,000"), 1)
+        self.assertEqual(quests.pick_quest(lines, "black_bear")[0], "Between The Bamboo")
+        t = quests.parse_quest(sum(map(lambda q: [q[0]] + q[1], [quests.pick_quest(lines, "brown_bear")]), []), MOBS)
+        self.assertEqual((t[0].kind, t[0].target), ("field", "rose"))
+        self.assertEqual(quests.pick_quest(lines, "spirit_bear")[0], "Spirit Bear: Petal Rush")
+
+
 class Travel(unittest.TestCase):
     def test_cannon_routes_and_zones(self):
         self.assertIn(["cannon"], paths.CANNON["pine tree"])

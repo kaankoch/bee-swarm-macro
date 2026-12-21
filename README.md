@@ -51,7 +51,7 @@ Press **F1** to start and **F3** to stop.
   With a Supreme Saturator it re-centres on it after every loop.
 - **Token AI** watches the screen in the background (blur or lag never pauses the pattern), boxes every token it knows
   (gold = going for it), runs to the best one by your priority, then walks straight back to where the pattern was.
-- **Quests:** reads the quest, recognises it by name, goes to the right fields, kills the mobs when they're back,
+- **Quests:** opens the quest log and scrolls through all of it (mouse wheel), finds the quest from the bear you picked, reads it, recognises it by name, goes to the right fields, kills the mobs when they're back,
   uses field boosters, and grabs token items the quest asks for first. Feeding and ant challenges are skipped.
 - **Full backpack:** it walks back to your hive with Natro's walk-home route for that field (no reset), finds your
   hive's "Make Honey" prompt, makes honey, empties your **hive balloon** too if you turned that on (Hive tab:
